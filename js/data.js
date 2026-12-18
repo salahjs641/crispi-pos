@@ -12,7 +12,7 @@ const CATEGORIES = [
     { id: 'chawarma', name: 'Chawarma' },
     { id: 'poulet', name: 'Poulet Croustillant' },
     { id: 'kefta-mix', name: 'Kefta & Mix' },
-    { id: 'petit-dejeuner', name: 'Petit Dejeuner' },
+    { id: 'al-marsa', name: 'Poissons Al Marsa' },
     { id: 'boissons', name: 'Boissons' }
 ];
 
@@ -58,21 +58,18 @@ const DEFAULT_PRODUCTS = [
     { id: 'pk-eau', name: 'Eau', price: 6, category: 'poulet', image: 'img/products/bs-06.jpg', position: 12 },
     { id: 'pk-sem', name: 'Semonade', price: 5, category: 'poulet', image: 'img/products/bs-07.jpeg', position: 13 },
 
-    // === PETIT DEJEUNER — Omelettes ===
-    { id: 'om-01', name: 'Omelette Normal', price: 10, category: 'petit-dejeuner', image: 'img/products/om-01.jpg', position: 1 },
-    { id: 'om-02', name: 'Omelette Fromage', price: 15, category: 'petit-dejeuner', image: 'img/products/om-02.jpg', position: 2 },
-    { id: 'om-03', name: 'Omelette Khli3', price: 20, category: 'petit-dejeuner', image: 'img/products/om-03.jpg', position: 3 },
-    { id: 'om-04', name: 'Omelette Avec Tomat', price: 20, category: 'petit-dejeuner', image: 'img/products/om-04.jpg', position: 4 },
-    { id: 'om-05', name: 'Omelette Dinde Fumé', price: 20, category: 'petit-dejeuner', image: 'img/products/om-05.jpg', position: 5 },
-
-    // === PETIT DEJEUNER — Ftour Complet ===
-    { id: 'ff-01', name: 'Ftour Fassi Complet', price: 25, category: 'petit-dejeuner', image: 'img/products/ff-01.jpg', position: 6, description: 'Tamlita Tajin, Imen, Khobz, Atay' },
-    { id: 'fc-01', name: 'Ftour Chamali Complet', price: 30, category: 'petit-dejeuner', image: 'img/products/fc-01.jpg', position: 7, description: 'Khli3 Alya, Jben, Fromage Hmer, Jm3ri, Zitoun, Khobz, Atay' },
-    { id: 'fe-01', name: 'Ftour Express', price: 20, category: 'petit-dejeuner', image: PLACEHOLDER_IMG, position: 8, description: 'Harcha, Zebda, 3sel, K3mri, Atay' },
-    { id: 'fb-01', name: 'Ftour Beldi Complet', price: 25, category: 'petit-dejeuner', image: 'img/products/fb-01.jpg', position: 9, description: 'Hmsa, Jahmriya, Khobza, Imen, Atay' },
-    { id: 'pd-fr', name: 'Frites', price: 5, category: 'petit-dejeuner', image: 'img/products/bs-08.jpeg', position: 10 },
-    { id: 'pd-eau', name: 'Eau', price: 6, category: 'petit-dejeuner', image: 'img/products/bs-06.jpg', position: 11 },
-    { id: 'pd-sem', name: 'Semonade', price: 5, category: 'petit-dejeuner', image: 'img/products/bs-07.jpeg', position: 12 },
+    // === POISSONS AL MARSA (المرسى) ===
+    { id: 'am-01', name: 'Al Marsa 250g', price: 40, category: 'al-marsa', image: 'img/products/al-marsa.jpg', position: 1, description: '250 غرام' },
+    { id: 'am-02', name: 'Al Marsa 500g', price: 70, category: 'al-marsa', image: 'img/products/al-marsa.jpg', position: 2, description: '500 غرام' },
+    { id: 'am-03', name: 'Al Marsa 750g', price: 100, category: 'al-marsa', image: 'img/products/al-marsa.jpg', position: 3, description: '750 غرام' },
+    { id: 'am-04', name: 'Al Marsa 1kg', price: 140, category: 'al-marsa', image: 'img/products/al-marsa.jpg', position: 4, description: '1 كيلو' },
+    { id: 'am-05', name: 'Al Marsa 1.25kg', price: 170, category: 'al-marsa', image: 'img/products/al-marsa.jpg', position: 5, description: '1.25 كيلو' },
+    { id: 'am-06', name: 'Al Marsa 1.5kg', price: 200, category: 'al-marsa', image: 'img/products/al-marsa.jpg', position: 6, description: '1.5 كيلو' },
+    { id: 'am-07', name: 'Al Marsa 1.75kg', price: 230, category: 'al-marsa', image: 'img/products/al-marsa.jpg', position: 7, description: '1.75 كيلو' },
+    { id: 'am-08', name: 'Al Marsa 2kg', price: 260, category: 'al-marsa', image: 'img/products/al-marsa.jpg', position: 8, description: '2 كيلو' },
+    { id: 'am-09', name: 'Al Marsa 2.25kg', price: 290, category: 'al-marsa', image: 'img/products/al-marsa.jpg', position: 9, description: '2.25 كيلو' },
+    { id: 'am-10', name: 'Al Marsa 2.5kg', price: 320, category: 'al-marsa', image: 'img/products/al-marsa.jpg', position: 10, description: '2.5 كيلو' },
+    { id: 'am-11', name: 'Al Marsa 3kg', price: 390, category: 'al-marsa', image: 'img/products/al-marsa.jpg', position: 11, description: '3 كيلو' },
 
     // === BOISSONS ===
     { id: 'bs-01', name: 'Jus d\'Orange', price: 14, category: 'boissons', image: 'img/products/bs-01.jpg', position: 1 },

@@ -143,11 +143,9 @@ const Orders = {
             'Sauce Biggy', 'Sauce Algerienne', 'Sauce Samurai', 'Sauce Andalouse',
             'Extra fromage', 'Extra croustillant', 'Bien cuit'
         ],
-        'petit-dejeuner': [
-            'Sans tomate', 'Sans oignon', 'Sans piment',
-            'Extra fromage', 'Bien cuit', 'Avec frites',
-            'Sans beurre', 'Sans miel', 'Sans jben', 'Sans olive',
-            'Sans zitoun', 'Extra the', 'Extra pain', 'Sans oeuf'
+        'al-marsa': [
+            'Sans sauce', 'Sauce tomate', 'Sauce piquante', 'Citron extra',
+            'Bien cuit', 'Avec pain', 'Avec frites', 'Sans piment'
         ],
         boissons: [
             'Sans sucre', '1 sucre', '2 sucres', '3 sucres',
@@ -283,6 +281,8 @@ const Orders = {
             Tables.updateBadge();
 
             // Reset
+            const returnTable = this._returnToTables;
+            this._returnToTables = null;
             this.items = [];
             this._tableMode = null;
             this.render();
@@ -291,8 +291,11 @@ const Orders = {
 
             document.querySelector('.order-panel').classList.remove('open');
             App.showToast('Articles ajoutes a Table ' + tableNum);
-            // Go back to landing
-            Tables.showLanding();
+            if (returnTable) {
+                Tables.showOccupiedTables(returnTable);
+            } else {
+                Tables.showLanding();
+            }
             return;
         }
 
@@ -762,12 +765,18 @@ const Orders = {
     cancel() {
         if (this.items.length === 0 && !this._tableMode) return;
         App.confirm('Annuler la commande en cours ?', () => {
+            const returnTable = this._returnToTables;
+            this._returnToTables = null;
             this.items = [];
             this.render();
             this.updateBadge();
             if (this._tableMode) this.resetTableMode();
             document.querySelector('.order-panel').classList.remove('open');
-            Tables.showLanding();
+            if (returnTable) {
+                Tables.showOccupiedTables(returnTable);
+            } else {
+                Tables.showLanding();
+            }
         });
     }
 };

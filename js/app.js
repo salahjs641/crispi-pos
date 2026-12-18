@@ -19,7 +19,7 @@ const App = {
         setInterval(() => this.checkDailyReset(), 2 * 60 * 1000);
 
         // Seed products
-        const MENU_VERSION = 'v6-menu-update';
+        const MENU_VERSION = 'v7-menu-update';
         if (!localStorage.getItem('crispi_products') || localStorage.getItem('crispi_menu_version') !== MENU_VERSION) {
             const old = JSON.parse(localStorage.getItem('crispi_products') || '[]');
             const defaultIds = new Set(DEFAULT_PRODUCTS.map(p => p.id));

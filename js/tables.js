@@ -54,10 +54,13 @@ const Tables = {
     },
 
     closeTable(tableNum) {
+        const num = parseInt(tableNum);
         const key = String(tableNum);
         const table = this._data[key];
         if (!table) return null;
         delete this._data[key];
+        if (this._editingTable === num) this._editingTable = null;
+        if (this._expandedTable === num) this._expandedTable = null;
         this.save();
         return table;
     },
@@ -97,7 +100,16 @@ const Tables = {
         document.getElementById('tablesFullscreen').style.display = 'none';
     },
 
-    showOccupiedTables() {
+    showOccupiedTables(focusTableNum) {
+        if (focusTableNum) {
+            const num = parseInt(focusTableNum);
+            const occupied = this.getOccupiedTables();
+            const idx = occupied.findIndex(t => t.num === num);
+            if (idx !== -1) {
+                this._currentPage = Math.floor(idx / this.TABLES_PER_PAGE);
+                this._expandedTable = num;
+            }
+        }
         document.getElementById('landingScreen').style.display = 'none';
         document.getElementById('mainContent').style.display = 'none';
         document.getElementById('tablesFullscreen').style.display = '';
@@ -134,7 +146,7 @@ const Tables = {
 
                 if (occupied) {
                     // Show occupied tables view focused on this table
-                    this.showOccupiedTables();
+                    this.showOccupiedTables(num);
                 } else {
                     // Open menu for this new table
                     this.openMenuForTable(num);
@@ -179,6 +191,8 @@ const Tables = {
 
     // ===== OCCUPIED TABLES FULL SCREEN WITH PAGINATION =====
     _currentPage: 0,
+    _expandedTable: null,
+    _editingTable: null,
     TABLES_PER_PAGE: 6,
 
     renderOccupiedTables() {
@@ -187,6 +201,8 @@ const Tables = {
         const pagination = document.getElementById('tablesPagination');
 
         if (occupied.length === 0) {
+            this._expandedTable = null;
+            this._editingTable = null;
             container.innerHTML = '<div class="tables-empty">Aucune table occupee</div>';
             pagination.innerHTML = '';
             return;
@@ -202,16 +218,34 @@ const Tables = {
         container.innerHTML = pageTables.map(t => {
             const total = t.items.reduce((sum, i) => sum + (i.price * i.quantity), 0);
             const count = t.items.reduce((sum, i) => sum + i.quantity, 0);
-            const itemsList = t.items.map(i =>
-                `<div class="table-detail-item">
-                    <span class="table-detail-qty">${i.quantity}x</span>
-                    <span class="table-detail-name">${i.name}${i.note ? ` <small>(${i.note})</small>` : ''}</span>
-                    <span class="table-detail-price">${(i.price * i.quantity).toFixed(2)}</span>
-                </div>`
-            ).join('');
+            const isExpanded = this._expandedTable === t.num;
+            const isEditing = this._editingTable === t.num;
+
+            const itemsList = t.items.map((i, idx) => {
+                const newBadge = !i.sentToKitchen ? '<span class="table-item-new-badge">Nouveau</span>' : '';
+                if (isEditing) {
+                    return `
+                        <div class="table-detail-item editing">
+                            <span class="table-detail-name">${i.name}${newBadge}${i.note ? ` <small>(${i.note})</small>` : ''}</span>
+                            <div class="table-item-controls">
+                                <button type="button" class="table-qty-btn" data-table-item-minus="${t.num}" data-idx="${idx}">&minus;</button>
+                                <span class="table-qty-val">${i.quantity}</span>
+                                <button type="button" class="table-qty-btn" data-table-item-plus="${t.num}" data-idx="${idx}">+</button>
+                                <button type="button" class="table-remove-btn" data-table-item-remove="${t.num}" data-idx="${idx}" title="Supprimer">&times;</button>
+                            </div>
+                            <span class="table-detail-price">${(i.price * i.quantity).toFixed(2)}</span>
+                        </div>`;
+                }
+                return `
+                    <div class="table-detail-item">
+                        <span class="table-detail-qty">${i.quantity}x</span>
+                        <span class="table-detail-name">${i.name}${newBadge}${i.note ? ` <small>(${i.note})</small>` : ''}</span>
+                        <span class="table-detail-price">${(i.price * i.quantity).toFixed(2)}</span>
+                    </div>`;
+            }).join('');
 
             return `
-                <div class="table-card-occupied" data-table="${t.num}">
+                <div class="table-card-occupied${isExpanded ? ' expanded' : ''}${isEditing ? ' editing' : ''}" data-table="${t.num}">
                     <div class="table-card-header" data-toggle="${t.num}">
                         <div class="table-card-num">Table ${t.num}</div>
                         <div class="table-card-server">${t.serverName || ''}</div>
@@ -223,8 +257,10 @@ const Tables = {
                         <div class="table-card-items">${itemsList}</div>
                         <div class="table-card-actions">
                             <button class="btn btn-table-add" data-table-add="${t.num}">+ Ajouter</button>
+                            <button class="btn btn-table-modify${isEditing ? ' active' : ''}" data-table-modify="${t.num}">${isEditing ? 'Terminer' : 'Modifier'}</button>
                             <button class="btn btn-table-cuisine-new" data-table-cuisine-new="${t.num}">Cuisine (Nouveau)</button>
                             <button class="btn btn-table-cuisine" data-table-cuisine="${t.num}">Cuisine (Tout)</button>
+                            ${isEditing ? `<button class="btn btn-table-cancel-all" data-table-cancel="${t.num}">Annuler Table</button>` : ''}
                             <button class="btn btn-table-pay" data-table-pay="${t.num}">Payer</button>
                         </div>
                     </div>
@@ -254,16 +290,35 @@ const Tables = {
         // Toggle expand on header click
         container.querySelectorAll('[data-toggle]').forEach(header => {
             header.addEventListener('click', () => {
-                const num = header.dataset.toggle;
-                const expand = document.getElementById('tableExpand-' + num);
-                const card = header.closest('.table-card-occupied');
-                const wasOpen = card.classList.contains('expanded');
+                const num = parseInt(header.dataset.toggle);
+                const wasOpen = this._expandedTable === num;
+                this._expandedTable = wasOpen ? null : num;
+                if (wasOpen && this._editingTable === num) {
+                    this._editingTable = null;
+                }
+                this.renderOccupiedTables();
+            });
+        });
 
-                // Close all
-                container.querySelectorAll('.table-card-occupied').forEach(c => c.classList.remove('expanded'));
+        // Bind inline item modify controls
+        container.querySelectorAll('[data-table-item-minus]').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.changeTableItemQty(parseInt(btn.dataset.tableItemMinus), parseInt(btn.dataset.idx), -1);
+            });
+        });
 
-                // Toggle this one
-                if (!wasOpen) card.classList.add('expanded');
+        container.querySelectorAll('[data-table-item-plus]').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.changeTableItemQty(parseInt(btn.dataset.tableItemPlus), parseInt(btn.dataset.idx), 1);
+            });
+        });
+
+        container.querySelectorAll('[data-table-item-remove]').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.removeTableItem(parseInt(btn.dataset.tableItemRemove), parseInt(btn.dataset.idx));
             });
         });
 
@@ -272,6 +327,20 @@ const Tables = {
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 this.startAddingToTable(btn.dataset.tableAdd);
+            });
+        });
+
+        container.querySelectorAll('[data-table-modify]').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.toggleEditTable(parseInt(btn.dataset.tableModify));
+            });
+        });
+
+        container.querySelectorAll('[data-table-cancel]').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.cancelTable(parseInt(btn.dataset.tableCancel));
             });
         });
 
@@ -297,6 +366,81 @@ const Tables = {
         });
     },
 
+    toggleEditTable(tableNum) {
+        const num = parseInt(tableNum);
+        this._expandedTable = num;
+        this._editingTable = this._editingTable === num ? null : num;
+        this.renderOccupiedTables();
+    },
+
+    changeTableItemQty(tableNum, itemIndex, delta) {
+        const table = this.getTable(tableNum);
+        if (!table || !table.items[itemIndex]) return;
+        const item = table.items[itemIndex];
+
+        if (delta > 0) {
+            if (item.sentToKitchen) {
+                // Keep already-sent quantity separate so Cuisine (Nouveau) picks up the added unit
+                this.addItemsToTable(tableNum, [{
+                    product_id: item.product_id,
+                    name: item.name,
+                    quantity: 1,
+                    price: item.price,
+                    line_total: item.price,
+                    note: item.note || ''
+                }]);
+            } else {
+                item.quantity += 1;
+                item.line_total = item.quantity * item.price;
+                this.save();
+            }
+        } else if (delta < 0) {
+            if (item.quantity <= 1) {
+                this.removeTableItem(tableNum, itemIndex);
+                return;
+            }
+            item.quantity -= 1;
+            item.line_total = item.quantity * item.price;
+            this.save();
+        }
+
+        this.renderOccupiedTables();
+        this.refreshLanding();
+    },
+
+    removeTableItem(tableNum, itemIndex) {
+        const table = this.getTable(tableNum);
+        if (!table || !table.items[itemIndex]) return;
+
+        if (table.items.length === 1) {
+            App.confirm(`Supprimer le dernier article et liberer la Table ${tableNum} ?`, () => {
+                this.closeTable(tableNum);
+                if (this._editingTable === tableNum) this._editingTable = null;
+                if (this._expandedTable === tableNum) this._expandedTable = null;
+                this.renderOccupiedTables();
+                this.refreshLanding();
+                App.showToast('Table ' + tableNum + ' liberee');
+            });
+            return;
+        }
+
+        table.items.splice(itemIndex, 1);
+        this.save();
+        this.renderOccupiedTables();
+        this.refreshLanding();
+    },
+
+    cancelTable(tableNum) {
+        App.confirm(`Annuler toute la commande de la Table ${tableNum} ?`, () => {
+            this.closeTable(tableNum);
+            if (this._editingTable === tableNum) this._editingTable = null;
+            if (this._expandedTable === tableNum) this._expandedTable = null;
+            this.renderOccupiedTables();
+            this.refreshLanding();
+            App.showToast('Table ' + tableNum + ' annulee');
+        });
+    },
+
     // ===== SEND KITCHEN TICKET =====
     sendToCuisine(tableNum) {
         const table = this.getTable(tableNum);
@@ -307,6 +451,7 @@ const Tables = {
         // Mark all items as sent
         table.items.forEach(item => item.sentToKitchen = true);
         this.save();
+        this.renderOccupiedTables();
     },
 
     // Send ONLY new (unsent) items to kitchen
@@ -325,6 +470,7 @@ const Tables = {
         // Mark new items as sent
         newItems.forEach(item => item.sentToKitchen = true);
         this.save();
+        this.renderOccupiedTables();
     },
 
     _printCuisineTicket(tableNum, items, header) {
@@ -369,7 +515,9 @@ const Tables = {
 
     // ===== ADD MORE ITEMS =====
     startAddingToTable(tableNum) {
-        this.openMenuForTable(parseInt(tableNum));
+        const num = parseInt(tableNum);
+        Orders._returnToTables = num;
+        this.openMenuForTable(num);
     },
 
     // ===== PAY TABLE (caisse receipt only) =====

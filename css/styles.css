@@ -225,7 +225,7 @@ html, body {
     position: relative;
     overflow: hidden;
     box-shadow: 0 4px 16px rgba(0,0,0,0.3);
-    height: 190px;
+    min-height: 190px;
 }
 
 .product-card:hover {
@@ -2138,8 +2138,118 @@ html, body {
     transition: all 0.15s;
 }
 
+.table-card-occupied.editing .table-card-items {
+    max-height: 240px;
+}
+
+.table-detail-item.editing {
+    gap: 8px;
+}
+
+.table-item-new-badge {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 6px;
+    font-size: 9px;
+    font-weight: 700;
+    text-transform: uppercase;
+    border-radius: 999px;
+    background: rgba(76,175,80,0.18);
+    color: #4caf50;
+    vertical-align: middle;
+}
+
+.table-item-controls {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+.table-qty-btn,
+.table-remove-btn {
+    width: 26px;
+    height: 26px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: var(--font);
+    transition: all 0.15s;
+}
+
+.table-qty-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.table-remove-btn {
+    border-color: rgba(255,82,82,0.45);
+    color: #ff5252;
+    background: rgba(255,82,82,0.08);
+    margin-left: 2px;
+}
+
+.table-remove-btn:hover {
+    background: rgba(255,82,82,0.2);
+}
+
+.table-qty-val {
+    min-width: 20px;
+    text-align: center;
+    font-weight: 700;
+    color: var(--accent);
+    font-size: 13px;
+}
+
 .btn-table-add:hover {
     background: rgba(226,183,20,0.2);
+}
+
+.btn-table-modify {
+    flex: 1 1 calc(50% - 6px);
+    min-width: 0;
+    padding: 10px 6px;
+    font-size: 12px;
+    font-weight: 700;
+    border: 1px solid #42a5f5;
+    border-radius: var(--radius-sm);
+    background: rgba(66,165,245,0.1);
+    color: #42a5f5;
+    cursor: pointer;
+    font-family: var(--font);
+    transition: all 0.15s;
+}
+
+.btn-table-modify:hover,
+.btn-table-modify.active {
+    background: #42a5f5;
+    color: #0b132b;
+}
+
+.btn-table-cancel-all {
+    flex: 1 1 calc(50% - 6px);
+    min-width: 0;
+    padding: 10px 6px;
+    font-size: 12px;
+    font-weight: 700;
+    border: 1px solid #ff5252;
+    border-radius: var(--radius-sm);
+    background: rgba(255,82,82,0.12);
+    color: #ff5252;
+    cursor: pointer;
+    font-family: var(--font);
+    transition: all 0.15s;
+}
+
+.btn-table-cancel-all:hover {
+    background: rgba(255,82,82,0.24);
 }
 
 .btn-table-cuisine-new {

@@ -73,7 +73,10 @@ const Admin = {
         this.filteredOrders = [...this.orders];
         this.renderStats();
         this.renderTable();
-        this.bindEvents();
+        if (!this._eventsBound) {
+            this.bindEvents();
+            this._eventsBound = true;
+        }
     },
 
     loadOrders() {
@@ -136,7 +139,7 @@ const Admin = {
         });
 
         document.getElementById('btnFilterToday').addEventListener('click', () => {
-            const businessDay = localStorage.getItem('crispi_last_revenue_reset') || new Date().toISOString().split('T')[0];
+            const businessDay = localStorage.getItem('crispi_last_revenue_reset') || this._localDateStr();
             document.getElementById('filterDate').value = businessDay;
             this.filterByDate(businessDay);
         });
@@ -160,7 +163,7 @@ const Admin = {
 
         // Daily report
         document.getElementById('btnReportToday').addEventListener('click', () => {
-            const businessDay = localStorage.getItem('crispi_last_revenue_reset') || new Date().toISOString().split('T')[0];
+            const businessDay = localStorage.getItem('crispi_last_revenue_reset') || this._localDateStr();
             document.getElementById('reportDate').value = businessDay;
         });
 
@@ -252,8 +255,9 @@ const Admin = {
             return;
         }
 
-        const base = document.getElementById('filterDate').value
-            ? this.orders.filter(o => o.timestamp && o.timestamp.startsWith(document.getElementById('filterDate').value))
+        const dateFilter = document.getElementById('filterDate').value;
+        const base = dateFilter
+            ? this.orders.filter(o => o.timestamp && this._localDateStr(new Date(o.timestamp)) === dateFilter)
             : this.orders;
 
         this.filteredOrders = base.filter(o => {
@@ -438,52 +442,90 @@ const Admin = {
         const dateStr = date.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
         const timeStr = date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
-        const kitchenRows = order.items.map(item => `
+        const kitchenRows = order.items.map(item => {
+            const qty = Number(item.quantity) || 0;
+            const unitPrice = Number(item.price) || 0;
+            return `
             <tr>
-                <td class="item-qty">${item.quantity}x</td>
-                <td class="item-name"><strong>${item.name}</strong>${item.note ? `<br><span style="color:#000;font-size:10px">** ${item.note} **</span>` : ''}</td>
-                <td class="item-price">${(item.quantity * item.price).toFixed(2)}</td>
-            </tr>
-        `).join('');
+                <td class="item-qty">${qty}x</td>
+                <td class="item-name"><strong>${item.name}</strong>${item.note ? `<br><span class="kitchen-note">** ${item.note} **</span>` : ''}</td>
+                <td class="item-price">${(qty * unitPrice).toFixed(2)}</td>
+            </tr>`;
+        }).join('');
 
-        const clientRows = order.items.map(item => `
+        const clientRows = order.items.map(item => {
+            const qty = Number(item.quantity) || 0;
+            const unitPrice = Number(item.price) || 0;
+            return `
             <tr>
-                <td class="item-qty">${item.quantity}x</td>
-                <td class="item-name">${item.name}${item.note ? `<br><small style="color:#666">${item.note}</small>` : ''}</td>
-                <td class="item-price">${(item.quantity * item.price).toFixed(2)}</td>
-            </tr>
-        `).join('');
+                <td class="item-qty">${qty}x</td>
+                <td class="item-name">${item.name}${item.note ? `<br><small class="item-note">${item.note}</small>` : ''}</td>
+                <td class="item-price">${(qty * unitPrice).toFixed(2)}</td>
+            </tr>`;
+        }).join('');
 
+        const total = Number(order.total) || 0;
+        const typeLine = order.orderType ? `<br><strong style="font-size:13px">${order.orderType.toUpperCase()}</strong>` : '';
         const serverLine = order.serverName ? `<br>Serveur: ${order.serverName}` : '';
         const tableLine = order.tableNumber ? `<br>Table: ${order.tableNumber}` : '';
         const clientServerLine = order.serverName ? `<br>Serveur: ${order.serverName}` : '';
         const clientTableLine = order.tableNumber ? ` | Table: ${order.tableNumber}` : '';
 
         document.getElementById('receipt').innerHTML = `
-            <div class="receipt-header"><h2>-- CUISINE --</h2></div>
-            <hr class="receipt-separator">
-            <div style="text-align:center">
-                <strong style="font-size:16px">Commande #${String(order.orderNumber).padStart(4, '0')}</strong><br>${timeStr}${serverLine}${tableLine}
+            <div class="receipt-header">
+                <img src="img/logo-almarsa-ticket.png" alt="Al Marsa" class="receipt-logo receipt-logo-sm">
+                <h2>-- CUISINE --</h2>
             </div>
             <hr class="receipt-separator">
-            <table class="receipt-items">${kitchenRows}</table>
-            <div class="receipt-total">TOTAL: ${order.total.toFixed(2)} DH</div>
+            <div class="receipt-info" style="text-align:center">
+                <strong style="font-size:14px">Commande #${String(order.orderNumber).padStart(4, '0')}</strong>${typeLine}<br>${timeStr}${serverLine}${tableLine}
+            </div>
             <hr class="receipt-separator">
-            <div style="border-top:2px dashed #000;margin:6mm 0;text-align:center;font-size:9px;color:#000">--- couper ici ---</div>
+            <table class="receipt-items">
+                <thead>
+                    <tr>
+                        <th class="col-qty">Qte</th>
+                        <th class="col-name">Article</th>
+                        <th class="col-price">Prix</th>
+                    </tr>
+                </thead>
+                <tbody>${kitchenRows}</tbody>
+            </table>
+            <div class="receipt-total">
+                <span>TOTAL:</span>
+                <span>${total.toFixed(2)} DH</span>
+            </div>
+            <hr class="receipt-separator">
+            <div class="receipt-cut"></div>
             <div class="receipt-header">
-                <h2>CRISPI</h2><p>Restaurant</p><p>Tel: 06 04 08 49 17</p>
+                <img src="img/logo-almarsa-ticket.png" alt="Al Marsa" class="receipt-logo">
+                <h2>CRISPI</h2>
+                <p>Restaurant &amp; Poissons Al Marsa</p>
+                <p>Tel: 06 04 08 49 17</p>
             </div>
             <hr class="receipt-separator">
             <div class="receipt-info">
-                <strong>Commande #${String(order.orderNumber).padStart(4, '0')}</strong><br>Date: ${dateStr} ${timeStr}${clientServerLine}${clientTableLine}
+                <strong>Commande #${String(order.orderNumber).padStart(4, '0')}</strong>${typeLine}<br>Date: ${dateStr} ${timeStr}${clientServerLine}${clientTableLine}
             </div>
             <hr class="receipt-separator">
-            <table class="receipt-items">${clientRows}</table>
-            <div class="receipt-total">TOTAL: ${order.total.toFixed(2)} DH</div>
+            <table class="receipt-items">
+                <thead>
+                    <tr>
+                        <th class="col-qty">Qte</th>
+                        <th class="col-name">Article</th>
+                        <th class="col-price">Prix</th>
+                    </tr>
+                </thead>
+                <tbody>${clientRows}</tbody>
+            </table>
+            <div class="receipt-total">
+                <span>TOTAL:</span>
+                <span>${total.toFixed(2)} DH</span>
+            </div>
             <hr class="receipt-separator">
-            <div style="text-align:center;margin-top:4mm;font-size:11px">
+            <div class="receipt-footer">
                 <p><strong>Merci et bon appetit!</strong></p>
-                <p>A bientot chez Crispi</p>
+                <p>A bientot chez Crispi - Al Marsa</p>
             </div>
         `;
 
@@ -537,7 +579,7 @@ const Admin = {
         });
 
         const serverRows = Object.entries(byServer).map(([name, data]) =>
-            `<tr><td>${name}</td><td style="text-align:center">${data.count}</td><td style="text-align:right">${data.total.toFixed(2)} DH</td></tr>`
+            `<tr><td class="item-name">${name}</td><td style="width:10mm;text-align:center">${data.count}</td><td class="item-price">${data.total.toFixed(2)}</td></tr>`
         ).join('');
 
         // Revenue by order type
@@ -550,7 +592,7 @@ const Admin = {
         });
 
         const typeRows = Object.entries(byType).map(([type, data]) =>
-            `<tr><td>${type}</td><td style="text-align:center">${data.count}</td><td style="text-align:right">${data.total.toFixed(2)} DH</td></tr>`
+            `<tr><td class="item-name">${type}</td><td style="width:10mm;text-align:center">${data.count}</td><td class="item-price">${data.total.toFixed(2)}</td></tr>`
         ).join('');
 
         // All products — start with every menu item at 0
@@ -586,14 +628,15 @@ const Admin = {
             }
             const qtyText = data.qty === 0 ? '0' : data.qty + 'x';
             const dimStyle = data.qty === 0 ? ' style="color:#000;"' : '';
-            productRows += `<tr${dimStyle}><td>${qtyText}</td><td>${name}</td><td style="text-align:right">${data.total.toFixed(2)} DH</td></tr>`;
+            productRows += `<tr${dimStyle}><td class="item-qty">${qtyText}</td><td class="item-name">${name}</td><td class="item-price">${data.total.toFixed(2)}</td></tr>`;
         }
 
         // Build receipt
         document.getElementById('receipt').innerHTML = `
             <div class="receipt-header">
+                <img src="img/logo-almarsa-ticket.png" alt="Al Marsa" class="receipt-logo receipt-logo-sm">
                 <h2>CRISPI</h2>
-                <p>RAPPORT JOURNALIER</p>
+                <p>RAPPORT JOURNALIER (DH)</p>
             </div>
             <hr class="receipt-separator">
             <div style="text-align:center;margin:3mm 0;">
@@ -609,31 +652,32 @@ const Admin = {
             <hr class="receipt-separator">
 
             ${serverRows ? `
-            <div style="margin:2mm 0;font-size:11px;">
+            <div style="margin:2mm 0;font-size:10.5px;">
                 <strong>PAR SERVEUR:</strong>
-                <table class="receipt-items" style="margin-top:2mm;">
-                    <tr><td><strong>Nom</strong></td><td style="text-align:center"><strong>Cmd</strong></td><td style="text-align:right"><strong>Total</strong></td></tr>
-                    ${serverRows}
+                <table class="receipt-items" style="margin-top:1mm;">
+                    <thead><tr><th class="col-name">Nom</th><th style="width:10mm;text-align:center">Cmd</th><th class="col-price">Total</th></tr></thead>
+                    <tbody>${serverRows}</tbody>
                 </table>
             </div>
             <hr class="receipt-separator">
             ` : ''}
 
             ${typeRows ? `
-            <div style="margin:2mm 0;font-size:11px;">
+            <div style="margin:2mm 0;font-size:10.5px;">
                 <strong>PAR TYPE:</strong>
-                <table class="receipt-items" style="margin-top:2mm;">
-                    <tr><td><strong>Type</strong></td><td style="text-align:center"><strong>Cmd</strong></td><td style="text-align:right"><strong>Total</strong></td></tr>
-                    ${typeRows}
+                <table class="receipt-items" style="margin-top:1mm;">
+                    <thead><tr><th class="col-name">Type</th><th style="width:10mm;text-align:center">Cmd</th><th class="col-price">Total</th></tr></thead>
+                    <tbody>${typeRows}</tbody>
                 </table>
             </div>
             <hr class="receipt-separator">
             ` : ''}
 
-            <div style="margin:2mm 0;font-size:11px;">
+            <div style="margin:2mm 0;font-size:10.5px;">
                 <strong>TOUS LES PRODUITS:</strong>
-                <table class="receipt-items" style="margin-top:2mm;">
-                    ${productRows}
+                <table class="receipt-items" style="margin-top:1mm;">
+                    <thead><tr><th class="col-qty">Qte</th><th class="col-name">Produit</th><th class="col-price">Total</th></tr></thead>
+                    <tbody>${productRows}</tbody>
                 </table>
             </div>
             <hr class="receipt-separator">

@@ -137,26 +137,46 @@ const Log = {
 
     buildKitchenReceipt(order) {
         const timeStr = new Date(order.timestamp).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-        const rows = order.items.map(item => `
+        const rows = order.items.map(item => {
+            const qty = Number(item.quantity) || 0;
+            const unitPrice = Number(item.price) || 0;
+            return `
             <tr>
-                <td class="item-qty">${item.quantity}x</td>
+                <td class="item-qty">${qty}x</td>
                 <td class="item-name"><strong>${item.name}</strong>${item.note ? `<br><span class="kitchen-note">** ${item.note} **</span>` : ''}</td>
-                <td class="item-price">${(item.quantity * item.price).toFixed(2)}</td>
-            </tr>
-        `).join('');
+                <td class="item-price">${(qty * unitPrice).toFixed(2)}</td>
+            </tr>`;
+        }).join('');
 
+        const total = Number(order.total) || 0;
+        const typeLine = order.orderType ? `<br><strong style="font-size:13px;">${order.orderType.toUpperCase()}</strong>` : '';
         const serverLine = order.serverName ? `<br>Serveur: ${order.serverName}` : '';
         const tableLine = order.tableNumber ? `<br>Table: ${order.tableNumber}` : '';
 
         return `
-            <div class="receipt-header"><h2>-- CUISINE --</h2></div>
-            <hr class="receipt-separator">
-            <div class="receipt-info" style="text-align:center;">
-                <strong style="font-size:16px;">Commande #${String(order.orderNumber).padStart(4, '0')}</strong><br>${timeStr}${serverLine}${tableLine}
+            <div class="receipt-header">
+                <img src="img/logo-almarsa-ticket.png" alt="Al Marsa" class="receipt-logo receipt-logo-sm">
+                <h2>-- CUISINE --</h2>
             </div>
             <hr class="receipt-separator">
-            <table class="receipt-items">${rows}</table>
-            <div class="receipt-total">TOTAL: ${order.total.toFixed(2)} DH</div>
+            <div class="receipt-info" style="text-align:center;">
+                <strong style="font-size:14px;">Commande #${String(order.orderNumber).padStart(4, '0')}</strong>${typeLine}<br>${timeStr}${serverLine}${tableLine}
+            </div>
+            <hr class="receipt-separator">
+            <table class="receipt-items">
+                <thead>
+                    <tr>
+                        <th class="col-qty">Qte</th>
+                        <th class="col-name">Article</th>
+                        <th class="col-price">Prix</th>
+                    </tr>
+                </thead>
+                <tbody>${rows}</tbody>
+            </table>
+            <div class="receipt-total">
+                <span>TOTAL:</span>
+                <span>${total.toFixed(2)} DH</span>
+            </div>
             <hr class="receipt-separator">
         `;
     },
@@ -165,28 +185,50 @@ const Log = {
         const date = new Date(order.timestamp);
         const dateStr = date.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
         const timeStr = date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-        const rows = order.items.map(item => `
+        const rows = order.items.map(item => {
+            const qty = Number(item.quantity) || 0;
+            const unitPrice = Number(item.price) || 0;
+            return `
             <tr>
-                <td class="item-qty">${item.quantity}x</td>
+                <td class="item-qty">${qty}x</td>
                 <td class="item-name">${item.name}${item.note ? `<br><small class="item-note">${item.note}</small>` : ''}</td>
-                <td class="item-price">${(item.quantity * item.price).toFixed(2)}</td>
-            </tr>
-        `).join('');
+                <td class="item-price">${(qty * unitPrice).toFixed(2)}</td>
+            </tr>`;
+        }).join('');
 
+        const total = Number(order.total) || 0;
+        const typeLine = order.orderType ? `<br><strong style="font-size:13px;">${order.orderType.toUpperCase()}</strong>` : '';
         const serverLine = order.serverName ? `<br>Serveur: ${order.serverName}` : '';
         const tableLine = order.tableNumber ? ` | Table: ${order.tableNumber}` : '';
 
         return `
-            <div class="receipt-header"><h2>CRISPI</h2><p>Restaurant</p><p>Tel: 06 04 08 49 17</p></div>
-            <hr class="receipt-separator">
-            <div class="receipt-info">
-                <strong>Commande #${String(order.orderNumber).padStart(4, '0')}</strong><br>Date: ${dateStr} ${timeStr}${serverLine}${tableLine}
+            <div class="receipt-header">
+                <img src="img/logo-almarsa-ticket.png" alt="Al Marsa" class="receipt-logo">
+                <h2>CRISPI</h2>
+                <p>Restaurant &amp; Poissons Al Marsa</p>
+                <p>Tel: 06 04 08 49 17</p>
             </div>
             <hr class="receipt-separator">
-            <table class="receipt-items">${rows}</table>
-            <div class="receipt-total">TOTAL: ${order.total.toFixed(2)} DH</div>
+            <div class="receipt-info">
+                <strong>Commande #${String(order.orderNumber).padStart(4, '0')}</strong>${typeLine}<br>Date: ${dateStr} ${timeStr}${serverLine}${tableLine}
+            </div>
             <hr class="receipt-separator">
-            <div class="receipt-footer"><p><strong>Merci et bon appetit!</strong></p><p>A bientot chez Crispi</p></div>
+            <table class="receipt-items">
+                <thead>
+                    <tr>
+                        <th class="col-qty">Qte</th>
+                        <th class="col-name">Article</th>
+                        <th class="col-price">Prix</th>
+                    </tr>
+                </thead>
+                <tbody>${rows}</tbody>
+            </table>
+            <div class="receipt-total">
+                <span>TOTAL:</span>
+                <span>${total.toFixed(2)} DH</span>
+            </div>
+            <hr class="receipt-separator">
+            <div class="receipt-footer"><p><strong>Merci et bon appetit!</strong></p><p>A bientot chez Crispi - Al Marsa</p></div>
         `;
     },
 

@@ -19,7 +19,7 @@ const App = {
         setInterval(() => this.checkDailyReset(), 2 * 60 * 1000);
 
         // Seed products
-        const MENU_VERSION = 'v7-menu-update';
+        const MENU_VERSION = 'v8-al-marsa-plats';
         if (!localStorage.getItem('crispi_products') || localStorage.getItem('crispi_menu_version') !== MENU_VERSION) {
             const old = JSON.parse(localStorage.getItem('crispi_products') || '[]');
             const defaultIds = new Set(DEFAULT_PRODUCTS.map(p => p.id));
@@ -174,17 +174,13 @@ const App = {
         document.getElementById('chiffreAffaires').textContent = formatted + ' DH';
     },
 
-    // ===== REVENUE (Chiffre d'Affaires) — computed from actual orders =====
+    // ===== REVENUE (Chiffre d'Affaires) — delegate to Storage =====
     getRevenue() {
-        const todayOrders = this.getTodayOrders();
-        return todayOrders.reduce((sum, o) => sum + (o.total || 0), 0);
+        return Storage.getRevenue();
     },
 
     addRevenue(amount) {
-        const newTotal = this.getRevenue();
-        this._set('crispi_revenue', newTotal);
-        this._syncRevenueToSupabase(newTotal);
-        return newTotal;
+        return Storage.addRevenue(amount);
     },
 
     // Get local date string YYYY-MM-DD (in device's local timezone)
@@ -217,7 +213,7 @@ const App = {
         const products = Storage.getTodayProductBreakdown();
 
         // Show the business day (reset date), not the calendar date
-        const businessDay = localStorage.getItem('crispi_last_revenue_reset') || new Date().toISOString().split('T')[0];
+        const businessDay = localStorage.getItem('crispi_last_revenue_reset') || this._localDateStr();
         const businessDate = new Date(businessDay + 'T12:00:00');
         const dateStr = businessDate.toLocaleDateString('fr-FR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
 

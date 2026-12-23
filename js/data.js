@@ -70,6 +70,11 @@ const DEFAULT_PRODUCTS = [
     { id: 'am-09', name: 'Al Marsa 2.25kg', price: 290, category: 'al-marsa', image: 'img/products/al-marsa.jpg', position: 9, description: '2.25 كيلو' },
     { id: 'am-10', name: 'Al Marsa 2.5kg', price: 320, category: 'al-marsa', image: 'img/products/al-marsa.jpg', position: 10, description: '2.5 كيلو' },
     { id: 'am-11', name: 'Al Marsa 3kg', price: 390, category: 'al-marsa', image: 'img/products/al-marsa.jpg', position: 11, description: '3 كيلو' },
+    { id: 'am-12', name: 'Plat Calamar', price: 70, category: 'al-marsa', image: 'img/products/am-calamar.jpg', position: 12, description: 'بلا كالاميت' },
+    { id: 'am-13', name: 'Plat Crevette', price: 70, category: 'al-marsa', image: 'img/products/am-crevette.jpg', position: 13, description: 'بلا كروفيت' },
+    { id: 'am-14', name: 'Plat Friture', price: 60, category: 'al-marsa', image: 'img/products/am-friture.jpg', position: 14, description: 'بلا فروتوز' },
+    { id: 'am-15', name: 'Mixte 500g', price: 80, category: 'al-marsa', image: 'img/products/am-mixte-500g.jpg', position: 15, description: 'مخلط 500 غرام' },
+    { id: 'am-16', name: 'Mixte 1kg', price: 160, category: 'al-marsa', image: 'img/products/am-mixte-1kg.jpg', position: 16, description: 'مخلط كيلو' },
 
     // === BOISSONS ===
     { id: 'bs-01', name: 'Jus d\'Orange', price: 14, category: 'boissons', image: 'img/products/bs-01.jpg', position: 1 },

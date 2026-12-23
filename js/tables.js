@@ -475,36 +475,51 @@ const Tables = {
 
     _printCuisineTicket(tableNum, items, header) {
         const table = this.getTable(tableNum);
-        const total = items.reduce((sum, i) => sum + (i.price * i.quantity), 0);
+        const total = items.reduce((sum, i) => sum + ((Number(i.price) || 0) * (Number(i.quantity) || 0)), 0);
         const date = new Date();
         const timeStr = date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 
-        const itemsRows = items.map(item => `
+        const itemsRows = items.map(item => {
+            const qty = Number(item.quantity) || 0;
+            const unitPrice = Number(item.price) || 0;
+            const lineTotal = qty * unitPrice;
+            return `
             <tr>
-                <td class="item-qty">${item.quantity}x</td>
+                <td class="item-qty">${qty}x</td>
                 <td class="item-name"><strong>${item.name}</strong>${item.note ? `<br><span class="kitchen-note">** ${item.note} **</span>` : ''}</td>
-                <td class="item-price">${(item.quantity * item.price).toFixed(2)}</td>
-            </tr>
-        `).join('');
+                <td class="item-price">${lineTotal.toFixed(2)}</td>
+            </tr>`;
+        }).join('');
 
         const serverLine = table.serverName ? `<br>Serveur: ${table.serverName}` : '';
 
         document.getElementById('receipt').innerHTML = `
             <div class="receipt-header">
+                <img src="img/logo-almarsa-ticket.png" alt="Al Marsa" class="receipt-logo receipt-logo-sm">
                 <h2>${header}</h2>
             </div>
             <hr class="receipt-separator">
             <div class="receipt-info" style="text-align:center;">
-                <strong style="font-size:16px;">Table ${tableNum}</strong>
-                <br><strong style="font-size:14px;">SUR PLACE</strong><br>
+                <strong style="font-size:14px;">Table ${tableNum}</strong>
+                <br><strong style="font-size:13px;">SUR PLACE</strong><br>
                 ${timeStr}${serverLine}
             </div>
             <hr class="receipt-separator">
             <table class="receipt-items">
-                ${itemsRows}
+                <thead>
+                    <tr>
+                        <th class="col-qty">Qte</th>
+                        <th class="col-name">Article</th>
+                        <th class="col-price">Prix</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${itemsRows}
+                </tbody>
             </table>
             <div class="receipt-total">
-                TOTAL: ${total.toFixed(2)} DH
+                <span>TOTAL:</span>
+                <span>${total.toFixed(2)} DH</span>
             </div>
             <hr class="receipt-separator">
         `;

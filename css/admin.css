@@ -478,47 +478,7 @@ body {
     padding: 0 20px 20px;
 }
 
-/* ===== RECEIPT (THERMAL PRINTER) ===== */
-.receipt-container {
-    display: none;
-}
-
-.receipt {
-    width: 80mm;
-    font-family: 'Courier New', monospace;
-    font-size: 12px;
-    font-weight: bold;
-    color: #000;
-    background: #fff;
-    padding: 5mm;
-}
-
-/* ===== PRINT STYLES ===== */
-@media print {
-    body > *:not(#receiptContainer) {
-        display: none !important;
-    }
-    #receiptContainer {
-        display: block !important;
-        position: absolute;
-        top: 0;
-        left: 0;
-    }
-    .receipt {
-        width: 80mm;
-        margin: 0;
-        padding: 2mm;
-        font-weight: bold !important;
-    }
-
-    .receipt * {
-        font-weight: bold !important;
-    }
-    @page {
-        size: 80mm auto;
-        margin: 0;
-    }
-}
+/* ===== RECEIPT & PRINT STYLES (shared from styles.css) ===== */
 
 /* ===== RESPONSIVE ===== */
 @media (max-width: 768px) {

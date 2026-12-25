@@ -495,7 +495,6 @@ const Tables = {
 
         document.getElementById('receipt').innerHTML = `
             <div class="receipt-header">
-                <img src="img/logo-almarsa-ticket.png" alt="Al Marsa" class="receipt-logo receipt-logo-sm">
                 <h2>${header}</h2>
             </div>
             <hr class="receipt-separator">

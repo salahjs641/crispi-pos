@@ -724,7 +724,6 @@ const Orders = {
 
         return `
             <div class="receipt-header">
-                <img src="img/logo-almarsa-ticket.png" alt="Al Marsa" class="receipt-logo receipt-logo-sm">
                 <h2>-- CUISINE --</h2>
             </div>
             <hr class="receipt-separator">

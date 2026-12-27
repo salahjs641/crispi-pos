@@ -125,7 +125,9 @@ const OnlineOrders = {
             }
 
             this._initializedFetch = true;
-            this.orders = rows;
+            // Preserve any active local demo preview card across background fetches
+            const existingDemo = this.orders.find(x => x.isDemo);
+            this.orders = existingDemo ? [existingDemo, ...rows] : rows;
             Storage._set('crispi_online_orders_cache', rows);
             this.updateBadge();
             this.render();
@@ -227,12 +229,32 @@ const OnlineOrders = {
     },
 
     testNotification() {
-        this.playAlertSound();
-        App.showToast('Test: Nouvelle commande en ligne!');
-        this._showSystemNotification(
-            'Nouvelle commande en ligne (TEST)',
-            'Client test — 2x Chawarma (60.00 DH)'
-        );
+        // Add a clearly marked local-only demo card (never touches CA or Supabase)
+        if (!this.orders.some(o => o.isDemo)) {
+            const demoOrder = {
+                id: 'demo-preview',
+                order_number: 999,
+                isDemo: true,
+                customer_name: 'Youssef (TEST)',
+                customer_phone: '0612345678',
+                delivery_address: 'Hay Salam, Rue 12 (Demo)',
+                latitude: 33.5731,
+                longitude: -7.5898,
+                notes: 'Sonner a la porte',
+                items: [
+                    { name: 'Chawarma Mix', quantity: 2, price: 30, note: 'Sans tomate' },
+                    { name: 'Frites', quantity: 1, price: 10, note: '' }
+                ],
+                total: 70,
+                status: 'pending',
+                created_at: new Date().toISOString()
+            };
+            this.orders.unshift(demoOrder);
+            this.updateBadge();
+            this.render();
+        }
+        this.open();
+        this.notifyNewOrders([this.orders.find(o => o.isDemo)]);
     },
 
     notifyNewOrders(newOrders) {
@@ -355,11 +377,11 @@ const OnlineOrders = {
             subtitle.className = 'oo-conn-badge ' + (Storage.isOnline() && !this._setupMissing ? 'online' : 'offline');
         }
 
-        if (this._setupMissing) {
+        if (this._setupMissing && !this.orders.some(o => o.isDemo)) {
             list.innerHTML = `
                 <div class="oo-empty">
                     <div class="oo-empty-title">Pret pour votre site web</div>
-                    <p>Creez la table <strong>online_orders</strong> dans Supabase avec le fichier <code>docs/online-orders-supabase.sql</code> pour recevoir les commandes du site en direct ici.</p>
+                    <p>Creez la table <strong>online_orders</strong> dans Supabase avec le fichier <code>docs/online-orders-supabase.sql</code> pour recevoir les commandes du site en direct ici. Cliquez sur <strong>Tester</strong> ci-dessus pour voir un apercu.</p>
                 </div>`;
             return;
         }
@@ -387,7 +409,7 @@ const OnlineOrders = {
             const timeStr = o.created_at
                 ? new Date(o.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
                 : '';
-            const orderRef = o.order_number ? `#W-${o.order_number}` : `#W-${id.slice(-4)}`;
+            const orderRef = o.isDemo ? 'DEMO' : (o.order_number ? `#W-${o.order_number}` : `#W-${id.slice(-4)}`);
 
             const itemsHtml = items.map(i => `
                 <div class="oo-item-row">
@@ -471,10 +493,13 @@ const OnlineOrders = {
         const o = this._findOrder(id);
         if (o) {
             o.status = status;
-            Storage._set('crispi_online_orders_cache', this.orders);
+            if (!o.isDemo) {
+                Storage._set('crispi_online_orders_cache', this.orders.filter(x => !x.isDemo));
+            }
             this.updateBadge();
             this.render();
         }
+        if (o && o.isDemo) return;
         if (Storage.isOnline()) {
             try {
                 await Storage._supabase
@@ -490,6 +515,13 @@ const OnlineOrders = {
     async acceptOrder(id) {
         const o = this._findOrder(id);
         if (!o) return;
+
+        // Demo card never writes to CA, orders, or Supabase
+        if (o.isDemo) {
+            await this._updateRemoteStatus(id, 'accepted');
+            App.showToast('Demo acceptee (hors CA)');
+            return;
+        }
 
         // Save into crispi_orders so it counts in the daily 07:00 → 06:59 CA with zero double-counting
         const posOrder = this._toPosOrder(o);
@@ -510,6 +542,10 @@ const OnlineOrders = {
     reprintOrder(id) {
         const o = this._findOrder(id);
         if (!o) return;
+        if (o.isDemo) {
+            App.showToast('Demo — impression desactivee');
+            return;
+        }
         const posOrder = this._toPosOrder(o);
         this.printOnlineOrder(o, posOrder);
     },
@@ -641,6 +677,13 @@ const OnlineOrders = {
     rejectOrder(id) {
         const o = this._findOrder(id);
         if (!o) return;
+        if (o.isDemo) {
+            this.orders = this.orders.filter(x => !x.isDemo);
+            this.updateBadge();
+            this.render();
+            App.showToast('Demo fermee');
+            return;
+        }
         App.confirm(`Refuser la commande en ligne de ${o.customer_name || 'ce client'} ?`, async () => {
             await this._updateRemoteStatus(id, 'rejected');
             // If it was previously accepted, remove it from CA consistently

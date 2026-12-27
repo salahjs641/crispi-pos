@@ -169,12 +169,12 @@ const OnlineOrders = {
         // Update browser tab title so staff spot pending orders from any tab
         document.title = count > 0 ? `(${count}) Commande en ligne! — ${this._baseTitle}` : this._baseTitle;
 
-        // Keep a subtle repeating chime active while pending orders remain unaccepted
+        // Continuous loud kitchen alert while any order stays pending (stops immediately on Accept/Reject)
         if (count > 0 && !this._repeatAlertTimer) {
             this._repeatAlertTimer = setInterval(() => {
                 if (this.getPendingCount() > 0) this.playAlertSound();
                 else this._stopRepeatAlert();
-            }, 15000);
+            }, 2200);
         } else if (count === 0) {
             this._stopRepeatAlert();
         }
@@ -704,23 +704,36 @@ const OnlineOrders = {
                 this._audioCtx = new Ctx();
             }
             const ctx = this._audioCtx;
-            const playTone = () => {
-                const osc = ctx.createOscillator();
-                const gain = ctx.createGain();
-                osc.type = 'sine';
-                osc.frequency.setValueAtTime(880, ctx.currentTime);
-                osc.frequency.setValueAtTime(1175, ctx.currentTime + 0.14);
-                gain.gain.setValueAtTime(0.16, ctx.currentTime);
-                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
-                osc.connect(gain);
-                gain.connect(ctx.destination);
-                osc.start();
-                osc.stop(ctx.currentTime + 0.46);
+            const playPattern = () => {
+                // Loud, high-clarity kitchen alert: rapid "te-te-te-te" ring
+                const start = ctx.currentTime;
+                const notes = [
+                    { freq: 1175, t: 0.00, dur: 0.13 },
+                    { freq: 1568, t: 0.16, dur: 0.13 },
+                    { freq: 1175, t: 0.34, dur: 0.13 },
+                    { freq: 1568, t: 0.50, dur: 0.18 },
+                    { freq: 1175, t: 0.78, dur: 0.13 },
+                    { freq: 1568, t: 0.94, dur: 0.22 }
+                ];
+                for (const n of notes) {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(n.freq, start + n.t);
+                    gain.gain.setValueAtTime(0.001, start + n.t);
+                    gain.gain.linearRampToValueAtTime(0.45, start + n.t + 0.015);
+                    gain.gain.setValueAtTime(0.45, start + n.t + n.dur - 0.025);
+                    gain.gain.linearRampToValueAtTime(0.001, start + n.t + n.dur);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start(start + n.t);
+                    osc.stop(start + n.t + n.dur + 0.01);
+                }
             };
             if (ctx.state === 'suspended') {
-                ctx.resume().then(playTone).catch(() => {});
+                ctx.resume().then(playPattern).catch(() => {});
             } else {
-                playTone();
+                playPattern();
             }
         } catch { /* autoplay blocked */ }
     }

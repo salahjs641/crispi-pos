@@ -5,8 +5,135 @@ const Tables = {
 
     init() {
         this._data = JSON.parse(localStorage.getItem('crispi_tables') || '{}');
+        this._ensureAllTablesSynced();
+        this.rolloverPreviousDayTables({ silentUI: true });
         this.buildLandingGrid();
         this.bindEvents();
+    },
+
+    // Ensure every open table has a linked live order in crispi_orders (so CA counts it even if Payer is never clicked)
+    _ensureAllTablesSynced() {
+        let changed = false;
+        const existingOrders = Storage._get('crispi_orders') || [];
+        const orderMap = new Map(existingOrders.map(o => [o.id, o]));
+
+        for (const key of Object.keys(this._data)) {
+            const table = this._data[key];
+            if (!table || !Array.isArray(table.items) || table.items.length === 0) continue;
+
+            if (!table.openedAt) {
+                table.openedAt = new Date().toISOString();
+                changed = true;
+            }
+            if (!table.orderId) {
+                table.orderId = 'order-table-' + Date.now() + '-' + key;
+                changed = true;
+            }
+            if (!table.orderNumber) {
+                table.orderNumber = Storage.getOrderNumber();
+                Storage.incrementOrderNumber();
+                changed = true;
+            }
+
+            // Only create/sync if order doesn't exist yet (never resurrect a manually deleted order)
+            if (!orderMap.has(table.orderId)) {
+                this._syncTableOrder(key, { silentUI: true });
+            }
+        }
+
+        if (changed) {
+            this.save();
+            if (typeof Orders !== 'undefined' && Orders.updateOrderNumber) {
+                Orders.updateOrderNumber();
+            }
+        }
+    },
+
+    // Free tables left open from previous business days while KEEPING their orders intact in crispi_orders
+    rolloverPreviousDayTables(options) {
+        const currentDay = Storage.getBusinessDateStr();
+        let rolled = 0;
+
+        for (const key of Object.keys(this._data)) {
+            const table = this._data[key];
+            if (!table || !table.openedAt) continue;
+            const tableDay = Storage.getBusinessDateStr(table.openedAt);
+            if (tableDay && tableDay < currentDay) {
+                // Make sure its order is safely saved on that previous business day before freeing the table
+                if (table.orderId) {
+                    const existing = (Storage._get('crispi_orders') || []).find(o => o && o.id === table.orderId);
+                    if (!existing && Array.isArray(table.items) && table.items.length > 0) {
+                        this._syncTableOrder(key, { silentUI: true });
+                    }
+                }
+                const num = parseInt(key);
+                delete this._data[key];
+                if (this._editingTable === num) this._editingTable = null;
+                if (this._expandedTable === num) this._expandedTable = null;
+                rolled++;
+            }
+        }
+
+        if (rolled > 0) {
+            this.save();
+            if (!(options && options.silentUI)) {
+                this.refreshLanding();
+                if (document.getElementById('tablesFullscreen') &&
+                    document.getElementById('tablesFullscreen').style.display !== 'none') {
+                    this.renderOccupiedTables();
+                }
+            }
+            console.log(`Rolled over ${rolled} previous-day open table(s) — orders kept in CA`);
+        }
+        return rolled;
+    },
+
+    _buildTableOrder(tableNum, overrides) {
+        const key = String(tableNum);
+        const table = this._data[key];
+        if (!table) return null;
+
+        const items = (table.items || []).map(i => {
+            const qty = Number(i.quantity) || 0;
+            const price = Number(i.price) || 0;
+            return {
+                product_id: i.product_id,
+                name: i.name,
+                quantity: qty,
+                price: price,
+                line_total: Storage.roundMoney(qty * price),
+                note: i.note || ''
+            };
+        });
+        const total = Storage.roundMoney(items.reduce((sum, i) => sum + i.line_total, 0));
+
+        return {
+            id: table.orderId,
+            orderNumber: table.orderNumber,
+            items,
+            total,
+            orderType: 'Sur place',
+            serverName: table.serverName || '',
+            tableNumber: key,
+            timestamp: table.openedAt || new Date().toISOString(),
+            ...(overrides || {})
+        };
+    },
+
+    _syncTableOrder(tableNum, options) {
+        const key = String(tableNum);
+        const table = this._data[key];
+        if (!table || !table.orderId) return null;
+
+        const order = this._buildTableOrder(key, { unpaid: true });
+        if (!order) return null;
+
+        const saved = Storage.upsertOrder(order);
+        const newRevenue = Storage.addRevenue();
+        if (!(options && options.silentUI) && typeof App !== 'undefined' && App.updateRevenue) {
+            App.updateRevenue(newRevenue);
+        }
+        return saved;
     },
 
     save() {
@@ -25,11 +152,23 @@ const Tables = {
 
     addItemsToTable(tableNum, items, serverName) {
         const key = String(tableNum);
+        const currentDay = Storage.getBusinessDateStr();
+
+        // If a table is still lingering from a previous business day, keep its old order on that day and open a fresh one for today
+        if (this._data[key] && this._data[key].openedAt &&
+            Storage.getBusinessDateStr(this._data[key].openedAt) < currentDay) {
+            this.rolloverPreviousDayTables({ silentUI: true });
+        }
+
         if (!this._data[key]) {
+            const orderNumber = Storage.getOrderNumber();
+            Storage.incrementOrderNumber();
             this._data[key] = {
                 items: [],
                 serverName: serverName || '',
-                openedAt: new Date().toISOString()
+                openedAt: new Date().toISOString(),
+                orderId: 'order-table-' + Date.now() + '-' + key,
+                orderNumber: orderNumber
             };
         }
         for (const newItem of items) {
@@ -37,27 +176,41 @@ const Tables = {
                 i => i.product_id === newItem.product_id && (i.note || '') === (newItem.note || '') && !i.sentToKitchen
             );
             if (existing) {
-                existing.quantity += newItem.quantity;
-                existing.line_total = existing.quantity * existing.price;
+                existing.quantity += Number(newItem.quantity) || 0;
+                existing.line_total = Storage.roundMoney(existing.quantity * (Number(existing.price) || 0));
             } else {
                 this._data[key].items.push({ ...newItem, sentToKitchen: false });
             }
         }
         if (serverName) this._data[key].serverName = serverName;
         this.save();
+        this._syncTableOrder(key);
+        if (typeof Orders !== 'undefined' && Orders.updateOrderNumber) {
+            Orders.updateOrderNumber();
+        }
     },
 
     getTableTotal(tableNum) {
         const table = this.getTable(tableNum);
         if (!table) return 0;
-        return table.items.reduce((sum, i) => sum + (i.price * i.quantity), 0);
+        return Storage.roundMoney(table.items.reduce((sum, i) => sum + ((Number(i.price) || 0) * (Number(i.quantity) || 0)), 0));
     },
 
-    closeTable(tableNum) {
+    closeTable(tableNum, options) {
         const num = parseInt(tableNum);
         const key = String(tableNum);
         const table = this._data[key];
         if (!table) return null;
+
+        // If table was cancelled (not paid), mark its linked order deleted so CA updates cleanly
+        if (options && options.cancelled && table.orderId) {
+            Storage.markOrderDeletedLocally(table.orderId);
+            const newRevenue = Storage.addRevenue();
+            if (typeof App !== 'undefined' && App.updateRevenue) {
+                App.updateRevenue(newRevenue);
+            }
+        }
+
         delete this._data[key];
         if (this._editingTable === num) this._editingTable = null;
         if (this._expandedTable === num) this._expandedTable = null;
@@ -391,8 +544,9 @@ const Tables = {
                 }]);
             } else {
                 item.quantity += 1;
-                item.line_total = item.quantity * item.price;
+                item.line_total = Storage.roundMoney(item.quantity * item.price);
                 this.save();
+                this._syncTableOrder(tableNum);
             }
         } else if (delta < 0) {
             if (item.quantity <= 1) {
@@ -400,8 +554,9 @@ const Tables = {
                 return;
             }
             item.quantity -= 1;
-            item.line_total = item.quantity * item.price;
+            item.line_total = Storage.roundMoney(item.quantity * item.price);
             this.save();
+            this._syncTableOrder(tableNum);
         }
 
         this.renderOccupiedTables();
@@ -414,7 +569,7 @@ const Tables = {
 
         if (table.items.length === 1) {
             App.confirm(`Supprimer le dernier article et liberer la Table ${tableNum} ?`, () => {
-                this.closeTable(tableNum);
+                this.closeTable(tableNum, { cancelled: true });
                 if (this._editingTable === tableNum) this._editingTable = null;
                 if (this._expandedTable === tableNum) this._expandedTable = null;
                 this.renderOccupiedTables();
@@ -426,13 +581,14 @@ const Tables = {
 
         table.items.splice(itemIndex, 1);
         this.save();
+        this._syncTableOrder(tableNum);
         this.renderOccupiedTables();
         this.refreshLanding();
     },
 
     cancelTable(tableNum) {
-        App.confirm(`Annuler toute la commande de la Table ${tableNum} ?`, () => {
-            this.closeTable(tableNum);
+        App.confirm(`Annuler la Table ${tableNum} et la retirer du CA ? (Pour liberer apres paiement, cliquez Payer)`, () => {
+            this.closeTable(tableNum, { cancelled: true });
             if (this._editingTable === tableNum) this._editingTable = null;
             if (this._expandedTable === tableNum) this._expandedTable = null;
             this.renderOccupiedTables();
@@ -560,27 +716,27 @@ const Tables = {
         if (!table) return;
 
         const total = this.getTableTotal(tableNum);
-        const change = paid > 0 ? paid - total : 0;
-        const orderNumber = Storage.getOrderNumber();
+        const change = paid > 0 ? Storage.roundMoney(paid - total) : 0;
 
-        const order = {
-            id: 'order-' + Date.now(),
-            orderNumber: orderNumber,
-            items: table.items,
-            total: total,
-            orderType: 'Sur place',
-            serverName: table.serverName,
-            tableNumber: String(tableNum),
-            timestamp: new Date().toISOString()
-        };
+        // Ensure table has a linked order identity (for legacy tables opened before auto-sync)
+        if (!table.orderId) table.orderId = 'order-table-' + Date.now() + '-' + tableNum;
+        if (!table.orderNumber) {
+            table.orderNumber = Storage.getOrderNumber();
+            Storage.incrementOrderNumber();
+        }
+        const orderNumber = table.orderNumber;
 
-        Storage.saveOrder(order);
+        // Finalize the SAME linked order (marks paid, zero double-counting)
+        const order = this._buildTableOrder(tableNum, {
+            unpaid: false,
+            paidAt: new Date().toISOString()
+        });
+
+        Storage.upsertOrder(order);
         Orders.lastOrder = order;
 
-        const newRevenue = Storage.addRevenue(total);
+        const newRevenue = Storage.addRevenue();
         App.updateRevenue(newRevenue);
-
-        Storage.incrementOrderNumber();
         Orders.updateOrderNumber();
 
         this.closeTable(tableNum);

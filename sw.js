@@ -1,17 +1,18 @@
 // Service Worker — enables offline mode and PWA install
-const CACHE_NAME = 'crispi-pos-v36';
+const CACHE_NAME = 'crispi-pos-v41';
 
 // Only cache critical app shell assets on install (keep this small!)
 const SHELL_ASSETS = [
     './',
     './index.html',
-    './css/styles.css?v=9',
+    './css/styles.css?v=10',
     './js/supabase-config.js',
     './js/data.js',
     './js/storage.js',
     './js/products.js',
     './js/orders.js',
     './js/tables.js',
+    './js/online-orders.js',
     './js/calculator.js',
     './js/product-manager.js',
     './js/app.js',

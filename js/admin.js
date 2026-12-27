@@ -81,7 +81,7 @@ const Admin = {
 
     loadOrders() {
         const all = JSON.parse(localStorage.getItem('crispi_orders') || '[]');
-        // Filter out deleted orders from display (they stay in localStorage for revenue)
+        // Filter out deleted orders from display
         this.orders = all.filter(o => !o.deleted);
         this.orders.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
     },
@@ -139,7 +139,7 @@ const Admin = {
         });
 
         document.getElementById('btnFilterToday').addEventListener('click', () => {
-            const businessDay = localStorage.getItem('crispi_last_revenue_reset') || this._localDateStr();
+            const businessDay = Storage.getBusinessDateStr();
             document.getElementById('filterDate').value = businessDay;
             this.filterByDate(businessDay);
         });
@@ -163,7 +163,7 @@ const Admin = {
 
         // Daily report
         document.getElementById('btnReportToday').addEventListener('click', () => {
-            const businessDay = localStorage.getItem('crispi_last_revenue_reset') || this._localDateStr();
+            const businessDay = Storage.getBusinessDateStr();
             document.getElementById('reportDate').value = businessDay;
         });
 
@@ -201,8 +201,9 @@ const Admin = {
 
     // ===== STATS =====
     renderStats() {
-        const revenue = Storage.getRevenue();
-        const todayOrders = Storage.getTodayOrders();
+        const businessDay = Storage.getBusinessDateStr();
+        const todayOrders = Storage.getOrdersForBusinessDay(businessDay);
+        const revenue = Storage.sumOrders(todayOrders);
         const todayCount = todayOrders.length;
 
         document.getElementById('totalOrders').textContent = this.orders.length;
@@ -212,9 +213,9 @@ const Admin = {
             maximumFractionDigits: 2
         }) + ' DH';
 
-        // Count deleted
-        const deletedCount = parseInt(localStorage.getItem('crispi_deleted_count') || '0');
-        document.getElementById('deletedOrders').textContent = deletedCount;
+        // Count deleted orders for the current business day
+        const deletedToday = Storage.getDeletedOrdersForBusinessDay(businessDay).length;
+        document.getElementById('deletedOrders').textContent = deletedToday;
 
         // Top bar
         document.getElementById('chiffreAffaires').textContent = revenue.toLocaleString('fr-FR', {
@@ -228,11 +229,10 @@ const Admin = {
         if (!dateStr) {
             this.filteredOrders = [...this.orders];
         } else {
-            // Match by LOCAL date string (same logic as getTodayOrders in storage.js)
+            // Match by 07:00 → 06:59 business day (same logic as CA display and reports)
             this.filteredOrders = this.orders.filter(o => {
                 if (!o.timestamp) return false;
-                const oLocalDate = this._localDateStr(new Date(o.timestamp));
-                return oLocalDate === dateStr;
+                return Storage.getBusinessDateStr(o.timestamp) === dateStr;
             });
         }
         this.renderTable();
@@ -240,11 +240,7 @@ const Admin = {
 
     // Get local date string YYYY-MM-DD
     _localDateStr(date) {
-        const d = date || new Date();
-        const y = d.getFullYear();
-        const m = String(d.getMonth() + 1).padStart(2, '0');
-        const day = String(d.getDate()).padStart(2, '0');
-        return `${y}-${m}-${day}`;
+        return Storage._localDateStr(date);
     },
 
     filterBySearch(query) {
@@ -257,7 +253,7 @@ const Admin = {
 
         const dateFilter = document.getElementById('filterDate').value;
         const base = dateFilter
-            ? this.orders.filter(o => o.timestamp && this._localDateStr(new Date(o.timestamp)) === dateFilter)
+            ? this.orders.filter(o => o.timestamp && Storage.getBusinessDateStr(o.timestamp) === dateFilter)
             : this.orders;
 
         this.filteredOrders = base.filter(o => {
@@ -295,7 +291,7 @@ const Admin = {
                 hour: '2-digit', minute: '2-digit'
             });
 
-            const itemsSummary = order.items.map(item =>
+            const itemsSummary = (order.items || []).map(item =>
                 `<span>${item.quantity}x ${item.name}${item.note ? ` <em style="color:var(--accent);font-size:11px">(${item.note})</em>` : ''}</span>`
             ).join(' ');
 
@@ -309,7 +305,7 @@ const Admin = {
                     <td class="order-server-cell">${serverName}</td>
                     <td class="order-table-cell">${tableNum}</td>
                     <td class="order-items-summary">${itemsSummary}</td>
-                    <td class="order-total-cell">${order.total.toFixed(2)} DH</td>
+                    <td class="order-total-cell">${(Number(order.total) || 0).toFixed(2)} DH</td>
                     <td class="actions-cell">
                         <button class="btn-action btn-print" data-order-id="${order.id}" title="Imprimer">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -363,14 +359,17 @@ const Admin = {
         }
         localStorage.setItem('crispi_orders', JSON.stringify(allOrders));
 
-        // Revenue is computed from orders (including deleted) — no manual subtraction needed
+        // Recompute & sync cached revenue after deletion (deleted orders are excluded consistently)
+        const updatedRevenue = Storage.getRevenue();
+        Storage._set('crispi_revenue', updatedRevenue);
+        Storage._syncRevenueToSupabase(updatedRevenue);
 
-        // Track deleted count
+        // Track cumulative deleted count
         const deletedCount = parseInt(localStorage.getItem('crispi_deleted_count') || '0');
         localStorage.setItem('crispi_deleted_count', String(deletedCount + 1));
 
-        // Remove from visible lists (still in localStorage for revenue)
-        this.orders = this.orders.filter(o => !o.deleted);
+        // Remove from visible lists
+        this.orders = this.orders.filter(o => o.id !== this.deleteTargetId);
         this.filteredOrders = this.filteredOrders.filter(o => o.id !== this.deleteTargetId);
         this.closeModal('deleteModal');
         this.deleteTargetId = null;
@@ -531,20 +530,20 @@ const Admin = {
         setTimeout(() => window.print(), 200);
     },
 
-    // ===== PRINT TODAY REPORT (uses EXACT same orders as main screen CA) =====
+    // ===== PRINT TODAY REPORT (current 07:00 → 06:59 business day — matches CA display) =====
     printTodayReport() {
-        // Storage.getTodayOrders() is the ground truth — same as what the CA display shows
-        const todayOrders = Storage.getTodayOrders();
-        const dayTotal = todayOrders.reduce((sum, o) => sum + o.total, 0);
+        const businessDay = Storage.getBusinessDateStr();
+        const todayOrders = Storage.getOrdersForBusinessDay(businessDay);
+        const deletedOrders = Storage.getDeletedOrdersForBusinessDay(businessDay);
+        const dayTotal = Storage.sumOrders(todayOrders);
 
-        const resetDate = localStorage.getItem('crispi_last_revenue_reset') || this._localDateStr();
-        const d = new Date(resetDate + 'T12:00:00');
+        const d = new Date(businessDay + 'T12:00:00');
         const dateStr = d.toLocaleDateString('fr-FR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
 
-        this._buildAndPrintReport(todayOrders, dayTotal, dateStr);
+        this._buildAndPrintReport(todayOrders, dayTotal, dateStr, deletedOrders);
     },
 
-    // ===== PRINT DAILY REPORT (for any date picked in the date picker) =====
+    // ===== PRINT DAILY REPORT (07:00 → 06:59 business day for any selected date) =====
     printDailyReport() {
         const reportDate = document.getElementById('reportDate').value;
         if (!reportDate) {
@@ -552,28 +551,25 @@ const Admin = {
             return;
         }
 
-        // Filter by LOCAL date string — same logic as getTodayOrders
-        const allOrders = JSON.parse(localStorage.getItem('crispi_orders') || '[]');
-        const dayOrders = allOrders.filter(o => {
-            if (!o.timestamp || o.deleted) return false;
-            return this._localDateStr(new Date(o.timestamp)) === reportDate;
-        });
-        const dayTotal = dayOrders.reduce((sum, o) => sum + o.total, 0);
+        // Exact same 07:00 → 06:59 business day rule as CA display and Caisse Aujourd'hui
+        const dayOrders = Storage.getOrdersForBusinessDay(reportDate);
+        const deletedOrders = Storage.getDeletedOrdersForBusinessDay(reportDate);
+        const dayTotal = Storage.sumOrders(dayOrders);
 
         const d = new Date(reportDate + 'T12:00:00');
         const dateStr = d.toLocaleDateString('fr-FR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
 
-        this._buildAndPrintReport(dayOrders, dayTotal, dateStr);
+        this._buildAndPrintReport(dayOrders, dayTotal, dateStr, deletedOrders);
     },
 
     // ===== SHARED REPORT BUILDER =====
-    _buildAndPrintReport(dayOrders, dayTotal, dateStr) {
+    _buildAndPrintReport(dayOrders, dayTotal, dateStr, deletedOrders = []) {
         // Revenue by server
         const byServer = {};
         dayOrders.forEach(o => {
             const s = o.serverName || 'Non assigne';
             if (!byServer[s]) byServer[s] = { total: 0, count: 0 };
-            byServer[s].total += o.total;
+            byServer[s].total = Storage.roundMoney(byServer[s].total + (Number(o.total) || 0));
             byServer[s].count++;
         });
 
@@ -586,13 +582,22 @@ const Admin = {
         dayOrders.forEach(o => {
             const t = o.orderType || 'Non defini';
             if (!byType[t]) byType[t] = { total: 0, count: 0 };
-            byType[t].total += o.total;
+            byType[t].total = Storage.roundMoney(byType[t].total + (Number(o.total) || 0));
             byType[t].count++;
         });
 
         const typeRows = Object.entries(byType).map(([type, data]) =>
             `<tr><td class="item-name">${type}</td><td style="width:10mm;text-align:center">${data.count}</td><td class="item-price">${data.total.toFixed(2)}</td></tr>`
         ).join('');
+
+        // Deleted orders summary (shown separately, NOT included in CA)
+        const deletedTotal = Storage.sumOrders(deletedOrders);
+        const deletedSection = deletedOrders.length > 0 ? `
+            <div style="text-align:center;margin:2mm 0;font-size:10.5px;">
+                <strong>ANNULEES (hors CA):</strong> ${deletedOrders.length} cmd (${deletedTotal.toFixed(2)} DH)
+            </div>
+            <hr class="receipt-separator">
+        ` : '';
 
         // All products — start with every menu item at 0
         const allProducts = Storage.getProducts();
@@ -601,10 +606,12 @@ const Admin = {
             productMap[p.name] = { qty: 0, total: 0, category: p.category, position: p.position || 0 };
         }
         dayOrders.forEach(o => {
-            o.items.forEach(item => {
+            (o.items || []).forEach(item => {
+                const qty = Number(item.quantity) || 0;
+                const price = Number(item.price) || 0;
                 if (!productMap[item.name]) productMap[item.name] = { qty: 0, total: 0, category: 'other', position: 999 };
-                productMap[item.name].qty += item.quantity;
-                productMap[item.name].total += item.quantity * item.price;
+                productMap[item.name].qty += qty;
+                productMap[item.name].total = Storage.roundMoney(productMap[item.name].total + qty * price);
             });
         });
 
@@ -640,6 +647,7 @@ const Admin = {
             <hr class="receipt-separator">
             <div style="text-align:center;margin:3mm 0;">
                 <strong style="font-size:13px;">${dateStr}</strong>
+                <div style="font-size:10px;color:#000;margin-top:1mm;">Journee: 07h00 &rarr; 06h59</div>
             </div>
             <hr class="receipt-separator">
 
@@ -649,6 +657,8 @@ const Admin = {
                 <div style="font-size:11px;">${dayOrders.length} commande${dayOrders.length > 1 ? 's' : ''}</div>
             </div>
             <hr class="receipt-separator">
+
+            ${deletedSection}
 
             ${serverRows ? `
             <div style="margin:2mm 0;font-size:10.5px;">
@@ -690,14 +700,12 @@ const Admin = {
     },
 
     // ===== UTILITIES =====
-    // Returns yesterday's date as YYYY-MM-DD in local timezone
+    // Returns the previous business day as YYYY-MM-DD (07:00 → 06:59)
     getYesterdayStr() {
-        const d = new Date();
+        const current = Storage.getBusinessDateStr();
+        const d = new Date(current + 'T12:00:00');
         d.setDate(d.getDate() - 1);
-        const y = d.getFullYear();
-        const m = String(d.getMonth() + 1).padStart(2, '0');
-        const day = String(d.getDate()).padStart(2, '0');
-        return `${y}-${m}-${day}`;
+        return this._localDateStr(d);
     },
 
     openModal(id) {

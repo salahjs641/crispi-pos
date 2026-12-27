@@ -12,8 +12,10 @@ const Storage = {
     _set(key, value) {
         try {
             localStorage.setItem(key, JSON.stringify(value));
+            return true;
         } catch (e) {
             console.error('localStorage write failed:', e);
+            return false;
         }
     },
 
@@ -124,13 +126,22 @@ const Storage = {
         this.saveProducts(products);
     },
 
-    // ===== REVENUE (Chiffre d'Affaires) — computed from actual orders =====
-    getRevenue() {
-        const todayOrders = this.getTodayOrders();
-        return todayOrders.reduce((sum, o) => sum + (o.total || 0), 0);
+    // ===== REVENUE (Chiffre d'Affaires) — single source of truth: 7 AM → 6:59 AM business day =====
+    BUSINESS_DAY_RESET_HOUR: 7,
+
+    roundMoney(amount) {
+        return Math.round((Number(amount) || 0) * 100) / 100;
     },
 
-    addRevenue(amount) {
+    sumOrders(orders) {
+        return this.roundMoney((orders || []).reduce((sum, o) => sum + (Number(o.total) || 0), 0));
+    },
+
+    getRevenue() {
+        return this.sumOrders(this.getTodayOrders());
+    },
+
+    addRevenue() {
         const newTotal = this.getRevenue();
         this._set('crispi_revenue', newTotal);
         this._syncRevenueToSupabase(newTotal);
@@ -139,46 +150,71 @@ const Storage = {
 
     // Get local date string YYYY-MM-DD (in device's local timezone, NOT UTC)
     _localDateStr(date) {
-        const d = date || new Date();
+        const d = date ? new Date(date) : new Date();
         const y = d.getFullYear();
         const m = String(d.getMonth() + 1).padStart(2, '0');
         const day = String(d.getDate()).padStart(2, '0');
         return `${y}-${m}-${day}`;
     },
 
-    // Get today's non-deleted orders (since last reset, using LOCAL date)
-    getTodayOrders() {
+    // Map any timestamp to its business day YYYY-MM-DD (07:00 → 06:59 next morning local time)
+    getBusinessDateStr(date) {
+        const d = date ? new Date(date) : new Date();
+        if (isNaN(d.getTime())) return null;
+        if (d.getHours() < this.BUSINESS_DAY_RESET_HOUR) {
+            d.setDate(d.getDate() - 1);
+        }
+        return this._localDateStr(d);
+    },
+
+    // Get all orders belonging to a specific business day (07:00 → 06:59 next morning)
+    getOrdersForBusinessDay(dateStr, options) {
+        const target = dateStr || this.getBusinessDateStr();
+        const includeDeleted = !!(options && options.includeDeleted);
         const orders = this._get('crispi_orders') || [];
-        const resetDate = localStorage.getItem('crispi_last_revenue_reset') || this._localDateStr();
         return orders.filter(o => {
-            if (!o.timestamp) return false;
-            if (o.deleted) return false;
-            // Use local date of the order, not UTC
-            const oLocalDate = this._localDateStr(new Date(o.timestamp));
-            return oLocalDate >= resetDate;
+            if (!o || !o.timestamp) return false;
+            if (!includeDeleted && o.deleted) return false;
+            return this.getBusinessDateStr(o.timestamp) === target;
         });
     },
 
-    // Product breakdown for today — ALL menu products, even unsold ones
-    getTodayProductBreakdown() {
+    getDeletedOrdersForBusinessDay(dateStr) {
+        const target = dateStr || this.getBusinessDateStr();
+        const orders = this._get('crispi_orders') || [];
+        return orders.filter(o => {
+            if (!o || !o.timestamp || !o.deleted) return false;
+            return this.getBusinessDateStr(o.timestamp) === target;
+        });
+    },
+
+    // Get current business day's non-deleted orders (07:00 → 06:59)
+    getTodayOrders() {
+        return this.getOrdersForBusinessDay(this.getBusinessDateStr());
+    },
+
+    // Product breakdown for a business day — ALL menu products, even unsold ones
+    getTodayProductBreakdown(dateStr) {
         const allProducts = this.getProducts();
-        const todayOrders = this.getTodayOrders();
+        const todayOrders = dateStr ? this.getOrdersForBusinessDay(dateStr) : this.getTodayOrders();
 
         // Start with every product at 0
         const products = {};
         for (const p of allProducts) {
-            products[p.name] = { name: p.name, qty: 0, total: 0, price: p.price, category: p.category, position: p.position || 0 };
+            products[p.name] = { name: p.name, qty: 0, total: 0, price: Number(p.price) || 0, category: p.category, position: p.position || 0 };
         }
 
         // Fill in actual sales
         for (const order of todayOrders) {
-            for (const item of order.items) {
+            for (const item of (order.items || [])) {
                 const key = item.name;
+                const qty = Number(item.quantity) || 0;
+                const price = Number(item.price) || 0;
                 if (!products[key]) {
-                    products[key] = { name: item.name, qty: 0, total: 0, price: item.price, category: 'other', position: 999 };
+                    products[key] = { name: item.name, qty: 0, total: 0, price, category: 'other', position: 999 };
                 }
-                products[key].qty += item.quantity;
-                products[key].total += item.price * item.quantity;
+                products[key].qty += qty;
+                products[key].total = this.roundMoney(products[key].total + qty * price);
             }
         }
 
@@ -236,12 +272,56 @@ const Storage = {
         return num;
     },
 
+    _writeOrders(orders) {
+        // Keep ALL orders — only prune the oldest past-day orders if localStorage is actually full
+        if (!this._set('crispi_orders', orders)) {
+            const currentDay = this.getBusinessDateStr();
+            while (orders.length > 0) {
+                const idx = orders.findIndex(o => o && o.timestamp && this.getBusinessDateStr(o.timestamp) < currentDay);
+                if (idx === -1) break;
+                orders.splice(idx, 1);
+                if (this._set('crispi_orders', orders)) break;
+            }
+        }
+    },
+
     saveOrder(order) {
         const orders = this._get('crispi_orders') || [];
         orders.push(order);
-        if (orders.length > 500) orders.splice(0, orders.length - 500);
-        this._set('crispi_orders', orders);
+        this._writeOrders(orders);
         this._syncOrderToSupabase(order);
+    },
+
+    // Create or update an order by id (used for live open-table orders so nothing is ever lost or double-counted)
+    upsertOrder(order) {
+        const orders = this._get('crispi_orders') || [];
+        const idx = orders.findIndex(o => o && o.id === order.id);
+        if (idx !== -1) {
+            // Preserve admin deletion flag if the order was already voided
+            if (orders[idx].deleted && !order.deleted) {
+                return orders[idx];
+            }
+            orders[idx] = { ...orders[idx], ...order };
+        } else {
+            orders.push(order);
+        }
+        this._writeOrders(orders);
+        this._syncOrderToSupabase(idx !== -1 ? orders[idx] : order);
+        return idx !== -1 ? orders[idx] : order;
+    },
+
+    // Soft-delete an order locally (keeps it for the ANNULEES line on the night report) and sync to Supabase
+    markOrderDeletedLocally(orderId) {
+        const orders = this._get('crispi_orders') || [];
+        const target = orders.find(o => o && o.id === orderId);
+        if (target && !target.deleted) {
+            target.deleted = true;
+            target.deletedAt = new Date().toISOString();
+            this._writeOrders(orders);
+            this.softDeleteOrder(orderId);
+            return true;
+        }
+        return false;
     },
 
     // ===== SOFT DELETE (mark as deleted, keep in DB) =====
@@ -355,7 +435,7 @@ const Storage = {
         const now = new Date();
         const hour = now.getHours();
         const minute = now.getMinutes();
-        const today = now.toISOString().split('T')[0];
+        const today = this._localDateStr(now);
         const lastSync = this._get('crispi_last_auto_sync') || '';
 
         // Sync at 12:00-12:04 or 22:00-22:04 (5-min window)

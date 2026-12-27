@@ -32,6 +32,7 @@ const App = {
         Products.init();
         Orders.init();
         Tables.init();
+        OnlineOrders.init();
         Calculator.init();
         ProductManager.init();
         Tables.updateBadge();
@@ -59,6 +60,7 @@ const App = {
 
         window.addEventListener('afterprint', () => {
             if (Orders._pendingCaissePrint) Orders._printCaisseTicket();
+            else if (typeof OnlineOrders !== 'undefined' && OnlineOrders._pendingClientHtml) OnlineOrders._flushPendingPrint();
         });
 
         this.initPrinterSettings();
@@ -69,6 +71,7 @@ const App = {
             dot.title = online ? 'En ligne' : 'Hors ligne';
             if (online) {
                 Storage.syncFromSupabase().catch(() => {});
+                OnlineOrders.onSupabaseReady();
             }
         }).catch(() => {
             dot.classList.add('offline');
@@ -121,48 +124,52 @@ const App = {
         this.openModal('printerModal');
     },
 
-    // ===== DAILY REVENUE RESET (7 AM local time) =====
+    // ===== DAILY REVENUE RESET (7 AM local time business day) =====
     checkDailyReset() {
-        const now = new Date();
-        // Use LOCAL date (not UTC) for reset tracking
-        const today = this._localDateStr(now);
+        const currentBusinessDay = Storage.getBusinessDateStr();
         const lastResetDate = localStorage.getItem('crispi_last_revenue_reset') || '';
 
-        // If we already reset today, skip
-        if (lastResetDate === today) return;
+        // Still inside the same 07:00 → 06:59 business day
+        if (lastResetDate === currentBusinessDay) return;
 
-        // Only reset if it's 7 AM or later LOCAL time (and we haven't reset today yet)
-        if (now.getHours() >= 7) {
-            // Compute previous day's revenue from orders
-            const orders = JSON.parse(localStorage.getItem('crispi_orders') || '[]');
-            const prevDayOrders = lastResetDate
-                ? orders.filter(o => {
-                    if (!o.timestamp) return false;
-                    const oLocalDate = this._localDateStr(new Date(o.timestamp));
-                    return oLocalDate >= lastResetDate && oLocalDate < today;
-                })
-                : [];
-            const prevRevenue = prevDayOrders.reduce((sum, o) => sum + (o.total || 0), 0);
-
-            // Save daily log for previous business day
-            if (lastResetDate && prevRevenue > 0) {
-                Storage.saveDailyRevenueLog({
-                    date: lastResetDate,
-                    total: prevRevenue,
-                    orderCount: prevDayOrders.length,
-                    closedAt: now.toISOString()
-                });
+        // Archive every completed business day between lastResetDate and currentBusinessDay
+        if (lastResetDate && lastResetDate < currentBusinessDay) {
+            const allOrders = Storage._get('crispi_orders') || [];
+            const closedDays = new Set();
+            for (const o of allOrders) {
+                if (!o || !o.timestamp || o.deleted) continue;
+                const bDay = Storage.getBusinessDateStr(o.timestamp);
+                if (bDay && bDay >= lastResetDate && bDay < currentBusinessDay) {
+                    closedDays.add(bDay);
+                }
             }
-
-            // Set reset date to today (LOCAL) — revenue auto-computes from orders >= today
-            localStorage.setItem('crispi_last_revenue_reset', today);
-            localStorage.setItem('crispi_revenue', JSON.stringify(0));
-            Storage._syncRevenueToSupabase(0);
-
-            // Update display
-            this.updateRevenue(Storage.getRevenue());
-            console.log('Daily revenue reset at 7 AM (local) —', today);
+            const closedAt = new Date().toISOString();
+            for (const bDay of [...closedDays].sort()) {
+                const dayOrders = Storage.getOrdersForBusinessDay(bDay);
+                const dayRevenue = Storage.sumOrders(dayOrders);
+                if (dayRevenue > 0 || dayOrders.length > 0) {
+                    Storage.saveDailyRevenueLog({
+                        date: bDay,
+                        total: dayRevenue,
+                        orderCount: dayOrders.length,
+                        closedAt
+                    });
+                }
+            }
         }
+
+        // Free any open tables left over from previous business days (their orders stay safely in crispi_orders)
+        if (typeof Tables !== 'undefined' && Tables.rolloverPreviousDayTables && Tables._data) {
+            Tables.rolloverPreviousDayTables();
+        }
+
+        // Advance active business day and recompute CA from actual orders (never blind-write 0)
+        localStorage.setItem('crispi_last_revenue_reset', currentBusinessDay);
+        const currentRevenue = Storage.getRevenue();
+        localStorage.setItem('crispi_revenue', JSON.stringify(currentRevenue));
+        Storage._syncRevenueToSupabase(currentRevenue);
+        this.updateRevenue(currentRevenue);
+        console.log('Business day active (07:00 → 06:59) —', currentBusinessDay);
     },
 
     // ===== REVENUE DISPLAY =====
@@ -192,28 +199,20 @@ const App = {
         return `${y}-${m}-${day}`;
     },
 
-    // Get today's non-deleted orders (since last reset date, using LOCAL date)
+    // Get today's non-deleted orders (current 07:00 → 06:59 business day)
     getTodayOrders() {
-        const orders = JSON.parse(localStorage.getItem('crispi_orders') || '[]');
-        const resetDate = localStorage.getItem('crispi_last_revenue_reset') || this._localDateStr();
-        return orders.filter(o => {
-            if (!o.timestamp) return false;
-            if (o.deleted) return false;
-            // Convert order timestamp to LOCAL date string
-            const oLocalDate = this._localDateStr(new Date(o.timestamp));
-            return oLocalDate >= resetDate;
-        });
+        return Storage.getTodayOrders();
     },
 
     // ===== DAILY SUMMARY =====
     openDailySummary() {
-        const todayOrders = this.getTodayOrders();
-        const revenue = todayOrders.reduce((sum, o) => sum + (o.total || 0), 0);
+        const businessDay = Storage.getBusinessDateStr();
+        const todayOrders = Storage.getOrdersForBusinessDay(businessDay);
+        const revenue = Storage.sumOrders(todayOrders);
         const orderCount = todayOrders.length;
-        const products = Storage.getTodayProductBreakdown();
+        const products = Storage.getTodayProductBreakdown(businessDay);
 
-        // Show the business day (reset date), not the calendar date
-        const businessDay = localStorage.getItem('crispi_last_revenue_reset') || this._localDateStr();
+        // Show the business day (07:00 → 06:59)
         const businessDate = new Date(businessDay + 'T12:00:00');
         const dateStr = businessDate.toLocaleDateString('fr-FR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
 

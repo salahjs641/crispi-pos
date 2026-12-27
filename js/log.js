@@ -22,7 +22,7 @@ const Log = {
 
     loadOrders() {
         const all = JSON.parse(localStorage.getItem('crispi_orders') || '[]');
-        // Filter out deleted orders from display (they stay for revenue)
+        // Filter out deleted orders from display
         this.orders = all.filter(o => !o.deleted);
         this.orders.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
     },
@@ -62,9 +62,9 @@ const Log = {
 
     // ===== STATS =====
     renderStats() {
-        // Compute revenue from actual today's orders (no drift)
+        // Compute revenue from current 07:00 → 06:59 business day (no drift)
         const todayOrders = Storage.getTodayOrders();
-        const revenue = todayOrders.reduce((sum, o) => sum + (o.total || 0), 0);
+        const revenue = Storage.sumOrders(todayOrders);
         const todayCount = todayOrders.length;
 
         document.getElementById('totalOrders').textContent = this.orders.length;
@@ -103,7 +103,7 @@ const Log = {
                 hour: '2-digit', minute: '2-digit'
             });
 
-            const itemsSummary = order.items.map(item =>
+            const itemsSummary = (order.items || []).map(item =>
                 `<span>${item.quantity}x ${item.name}${item.note ? ` <em style="color:var(--accent);font-size:11px">(${item.note})</em>` : ''}</span>`
             ).join(' ');
 
@@ -117,7 +117,7 @@ const Log = {
                     <td class="order-server-cell">${serverName}</td>
                     <td class="order-table-cell">${tableNum}</td>
                     <td class="order-items-summary">${itemsSummary}</td>
-                    <td class="order-total-cell">${order.total.toFixed(2)} DH</td>
+                    <td class="order-total-cell">${(Number(order.total) || 0).toFixed(2)} DH</td>
                     <td class="actions-cell">
                         <button class="btn-action btn-print" data-order-id="${order.id}" title="Imprimer">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">

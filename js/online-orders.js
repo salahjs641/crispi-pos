@@ -694,22 +694,34 @@ const OnlineOrders = {
         });
     },
 
+    _audioCtx: null,
+
     playAlertSound() {
         try {
             const Ctx = window.AudioContext || window.webkitAudioContext;
             if (!Ctx) return;
-            const ctx = new Ctx();
-            const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
-            osc.type = 'sine';
-            osc.frequency.setValueAtTime(880, ctx.currentTime);
-            osc.frequency.setValueAtTime(1175, ctx.currentTime + 0.14);
-            gain.gain.setValueAtTime(0.12, ctx.currentTime);
-            gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
-            osc.connect(gain);
-            gain.connect(ctx.destination);
-            osc.start();
-            osc.stop(ctx.currentTime + 0.42);
+            if (!this._audioCtx || this._audioCtx.state === 'closed') {
+                this._audioCtx = new Ctx();
+            }
+            const ctx = this._audioCtx;
+            const playTone = () => {
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(880, ctx.currentTime);
+                osc.frequency.setValueAtTime(1175, ctx.currentTime + 0.14);
+                gain.gain.setValueAtTime(0.16, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + 0.46);
+            };
+            if (ctx.state === 'suspended') {
+                ctx.resume().then(playTone).catch(() => {});
+            } else {
+                playTone();
+            }
         } catch { /* autoplay blocked */ }
     }
 };

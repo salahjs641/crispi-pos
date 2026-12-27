@@ -1,11 +1,11 @@
 // Service Worker — enables offline mode and PWA install
-const CACHE_NAME = 'crispi-pos-v41';
+const CACHE_NAME = 'crispi-pos-v42';
 
 // Only cache critical app shell assets on install (keep this small!)
 const SHELL_ASSETS = [
     './',
     './index.html',
-    './css/styles.css?v=10',
+    './css/styles.css?v=11',
     './js/supabase-config.js',
     './js/data.js',
     './js/storage.js',
@@ -73,6 +73,19 @@ self.addEventListener('fetch', (e) => {
             })
         );
     }
+});
+
+// Handle clicking an online-order notification — focus or open the POS
+self.addEventListener('notificationclick', (e) => {
+    e.notification.close();
+    e.waitUntil(
+        self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+            for (const client of list) {
+                if ('focus' in client) return client.focus();
+            }
+            if (self.clients.openWindow) return self.clients.openWindow('./index.html');
+        })
+    );
 });
 
 

@@ -9,6 +9,8 @@ const OnlineOrders = {
     _setupMissing: false,
     _filter: 'active', // 'active' | 'all'
     _bound: false,
+    _repeatAlertTimer: null,
+    _baseTitle: document.title || 'Crispi POS',
 
     init() {
         if (this._bound) return;
@@ -22,6 +24,12 @@ const OnlineOrders = {
 
         const refreshBtn = document.getElementById('onlineOrdersRefresh');
         if (refreshBtn) refreshBtn.addEventListener('click', () => this.fetchOrders({ manual: true }));
+
+        const notifyBtn = document.getElementById('onlineOrdersNotifyBtn');
+        if (notifyBtn) notifyBtn.addEventListener('click', () => this.enableNotifications());
+
+        const testNotifyBtn = document.getElementById('onlineOrdersTestNotify');
+        if (testNotifyBtn) testNotifyBtn.addEventListener('click', () => this.testNotification());
 
         document.querySelectorAll('.oo-filter-btn').forEach(b => {
             b.addEventListener('click', () => {
@@ -50,6 +58,7 @@ const OnlineOrders = {
         // Load cached online orders immediately for offline viewing
         this.orders = Storage._get('crispi_online_orders_cache') || [];
         this.updateBadge();
+        this.updateNotifyButton();
     },
 
     onSupabaseReady() {
@@ -122,8 +131,7 @@ const OnlineOrders = {
             this.render();
 
             if (incomingNew.length > 0) {
-                this.playAlertSound();
-                App.showToast(`Nouvelle commande en ligne (${incomingNew.length})`);
+                this.notifyNewOrders(incomingNew);
                 this.open();
             } else if (options && options.manual) {
                 App.showToast('Commandes actualisees');
@@ -145,10 +153,126 @@ const OnlineOrders = {
 
     updateBadge() {
         const badge = document.getElementById('onlineOrdersBadge');
-        if (!badge) return;
+        const btn = document.getElementById('btnOnlineOrders');
         const count = this.getPendingCount();
-        badge.textContent = count;
-        badge.style.display = count > 0 ? '' : 'none';
+
+        if (badge) {
+            badge.textContent = count;
+            badge.style.display = count > 0 ? '' : 'none';
+        }
+        if (btn) {
+            btn.classList.toggle('has-pending', count > 0);
+        }
+
+        // Update browser tab title so staff spot pending orders from any tab
+        document.title = count > 0 ? `(${count}) Commande en ligne! — ${this._baseTitle}` : this._baseTitle;
+
+        // Keep a subtle repeating chime active while pending orders remain unaccepted
+        if (count > 0 && !this._repeatAlertTimer) {
+            this._repeatAlertTimer = setInterval(() => {
+                if (this.getPendingCount() > 0) this.playAlertSound();
+                else this._stopRepeatAlert();
+            }, 15000);
+        } else if (count === 0) {
+            this._stopRepeatAlert();
+        }
+    },
+
+    _stopRepeatAlert() {
+        if (this._repeatAlertTimer) {
+            clearInterval(this._repeatAlertTimer);
+            this._repeatAlertTimer = null;
+        }
+    },
+
+    updateNotifyButton() {
+        const btn = document.getElementById('onlineOrdersNotifyBtn');
+        if (!btn) return;
+        if (typeof Notification === 'undefined') {
+            btn.textContent = 'Alertes non supportees';
+            btn.disabled = true;
+            return;
+        }
+        if (Notification.permission === 'granted') {
+            btn.textContent = 'Notifications: ON';
+            btn.classList.add('active');
+        } else if (Notification.permission === 'denied') {
+            btn.textContent = 'Notifications bloquees';
+            btn.classList.remove('active');
+        } else {
+            btn.textContent = 'Activer notifications';
+            btn.classList.remove('active');
+        }
+    },
+
+    async enableNotifications() {
+        // Also unlock Web Audio on user gesture
+        this.playAlertSound();
+        if (typeof Notification === 'undefined') {
+            App.showToast('Son active (notifications non supportees)');
+            return;
+        }
+        try {
+            const perm = await Notification.requestPermission();
+            this.updateNotifyButton();
+            if (perm === 'granted') {
+                this._showSystemNotification('Crispi POS', 'Notifications des commandes en ligne activees.');
+                App.showToast('Notifications activees');
+            } else if (perm === 'denied') {
+                App.showToast('Autorisez les notifications dans le navigateur');
+            }
+        } catch {
+            App.showToast('Impossible d\'activer les notifications');
+        }
+    },
+
+    testNotification() {
+        this.playAlertSound();
+        App.showToast('Test: Nouvelle commande en ligne!');
+        this._showSystemNotification(
+            'Nouvelle commande en ligne (TEST)',
+            'Client test — 2x Chawarma (60.00 DH)'
+        );
+    },
+
+    notifyNewOrders(newOrders) {
+        this.playAlertSound();
+        const first = newOrders[0];
+        const count = newOrders.length;
+        const title = count === 1
+            ? `Nouvelle commande en ligne!`
+            : `${count} nouvelles commandes en ligne!`;
+        const body = count === 1
+            ? `${first.customer_name || 'Client'} — ${this._computeTotal(first).toFixed(2)} DH`
+            : `Cliquez pour ouvrir les commandes du site`;
+
+        App.showToast(title);
+        this._showSystemNotification(title, body);
+    },
+
+    _showSystemNotification(title, body) {
+        if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+        try {
+            if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+                navigator.serviceWorker.ready.then(reg => {
+                    reg.showNotification(title, {
+                        body,
+                        icon: 'img/logo-almarsa.png',
+                        badge: 'img/logo-almarsa.png',
+                        tag: 'crispi-online-order',
+                        renotify: true,
+                        requireInteraction: true
+                    });
+                }).catch(() => {});
+            } else {
+                const n = new Notification(title, { body, icon: 'img/logo-almarsa.png', tag: 'crispi-online-order' });
+                n.onclick = () => {
+                    window.focus();
+                    this.open();
+                    n.close();
+                };
+            }
+        } catch { /* ignore */ }
     },
 
     _esc(val) {

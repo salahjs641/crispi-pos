@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
     <title>Crispi POS</title>
-    <link rel="stylesheet" href="css/styles.css?v=10">
+    <link rel="stylesheet" href="css/styles.css?v=11">
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#e2b714">
     <link rel="icon" href="img/logo-almarsa.png" type="image/png">
@@ -453,7 +453,11 @@
                     <button class="oo-filter-btn active" data-filter="active">En cours</button>
                     <button class="oo-filter-btn" data-filter="all">Toutes</button>
                 </div>
-                <button class="oo-refresh-btn" id="onlineOrdersRefresh" title="Actualiser">Actualiser</button>
+                <div class="oo-toolbar-right">
+                    <button class="oo-notify-btn" id="onlineOrdersNotifyBtn" title="Activer les notifications">Activer notifications</button>
+                    <button class="oo-refresh-btn" id="onlineOrdersTestNotify" title="Tester l'alerte">Tester</button>
+                    <button class="oo-refresh-btn" id="onlineOrdersRefresh" title="Actualiser">Actualiser</button>
+                </div>
             </div>
             <div class="oo-list" id="onlineOrdersList"></div>
             <div class="form-actions" style="padding:0 20px 16px">

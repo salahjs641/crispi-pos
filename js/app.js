@@ -19,7 +19,7 @@ const App = {
         setInterval(() => this.checkDailyReset(), 2 * 60 * 1000);
 
         // Seed products
-        const MENU_VERSION = 'v8-al-marsa-plats';
+        const MENU_VERSION = 'v11-remove-al-marsa-2-3kg';
         if (!localStorage.getItem('crispi_products') || localStorage.getItem('crispi_menu_version') !== MENU_VERSION) {
             const old = JSON.parse(localStorage.getItem('crispi_products') || '[]');
             const defaultIds = new Set(DEFAULT_PRODUCTS.map(p => p.id));

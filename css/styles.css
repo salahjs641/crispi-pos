@@ -449,6 +449,7 @@ html, body {
 
 .server-buttons {
     display: flex;
+    flex-wrap: wrap;
     gap: 4px;
 }
 

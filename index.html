@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
     <title>Crispi POS</title>
-    <link rel="stylesheet" href="css/styles.css?v=11">
+    <link rel="stylesheet" href="css/styles.css?v=12">
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#e2b714">
     <link rel="icon" href="img/logo-almarsa.png" type="image/png">
@@ -129,8 +129,7 @@
         <!-- LEFT PANEL: Categories + Products -->
         <section class="products-panel">
             <nav class="category-tabs" id="categoryTabs">
-                <button class="tab active" data-category="chawarma">Chawarma</button>
-                <button class="tab" data-category="poulet">Poulet</button>
+                <button class="tab active" data-category="poulet">Poulet</button>
                 <button class="tab" data-category="kefta-mix">Kefta & Mix</button>
                 <button class="tab" data-category="al-marsa">Al Marsa</button>
                 <button class="tab" data-category="boissons">Boissons</button>
@@ -157,6 +156,7 @@
                         <button class="server-btn active" data-server="Salah">Salah</button>
                         <button class="server-btn" data-server="Mohamed">Mohamed</button>
                         <button class="server-btn" data-server="Abderhman">Abderhman</button>
+                        <button class="server-btn" data-server="Abdullah">Abdullah</button>
                     </div>
                 </div>
                 <div class="table-selector">
@@ -236,7 +236,7 @@
                 <input type="hidden" id="productEditId" value="">
                 <div class="form-group">
                     <label for="productName">Nom du produit</label>
-                    <input type="text" id="productName" required placeholder="Ex: Sandwich Chawarma">
+                    <input type="text" id="productName" required placeholder="Ex: Chicken Sandwich">
                 </div>
                 <div class="form-group">
                     <label for="productPrice">Prix (DH)</label>
@@ -245,7 +245,6 @@
                 <div class="form-group">
                     <label for="productCategory">Categorie</label>
                     <select id="productCategory" required>
-                        <option value="chawarma">Chawarma</option>
                         <option value="poulet">Poulet Croustillant</option>
                         <option value="kefta-mix">Kefta & Mix</option>
                         <option value="al-marsa">Poissons Al Marsa</option>

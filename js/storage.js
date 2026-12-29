@@ -70,9 +70,10 @@ const Storage = {
         const defaultMap = {};
         DEFAULT_PRODUCTS.forEach(p => { defaultMap[p.id] = p; });
 
-        const removedBreakfastCats = ['petit-dejeuner', 'omlet', 'ftour-beldi', 'ftour-fassi', 'ftour-chamali', 'ftour-express'];
+        const removedCats = ['petit-dejeuner', 'omlet', 'ftour-beldi', 'ftour-fassi', 'ftour-chamali', 'ftour-express', 'chawarma'];
+        const removedIds = ['am-01', 'am-02', 'am-03', 'am-04', 'am-05', 'am-06', 'am-07', 'am-08', 'am-11'];
         const processed = stored
-            .filter(p => !removedBreakfastCats.includes(p.category))
+            .filter(p => !removedCats.includes(p.category) && !removedIds.includes(p.id))
             .map(p => {
                 // For default products, always use the correct file path, category and description
                 if (defaultMap[p.id]) {

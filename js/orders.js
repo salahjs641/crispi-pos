@@ -131,12 +131,6 @@ const Orders = {
 
     // ===== CATEGORY-SPECIFIC QUICK NOTES =====
     QUICK_NOTES: {
-        chawarma: [
-            'Sans tomate', 'Sans oignon', 'Sans salade', 'Sans piment',
-            'Sans sauce', 'Sans frites',
-            'Sauce Biggy', 'Sauce Algerienne', 'Sauce Samurai', 'Sauce Andalouse',
-            'Extra fromage', 'Extra viande', 'Bien cuit'
-        ],
         poulet: [
             'Sans tomate', 'Sans oignon', 'Sans salade', 'Sans sauce',
             'Sans frites',
@@ -193,7 +187,7 @@ const Orders = {
 
         // Swap quick notes based on product category
         const category = item.product.category || '';
-        const notes = this.QUICK_NOTES[category] || this.QUICK_NOTES['chawarma'];
+        const notes = this.QUICK_NOTES[category] || this.QUICK_NOTES['poulet'];
         const quickNotes = document.getElementById('quickNotes');
         quickNotes.innerHTML = notes.map(n =>
             `<button class="quick-note-btn" data-note="${n}">${n}</button>`

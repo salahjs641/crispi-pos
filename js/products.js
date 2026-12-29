@@ -1,7 +1,7 @@
 // js/products.js — Product grid rendering and category tab switching
 
 const Products = {
-    currentCategory: 'chawarma',
+    currentCategory: 'poulet',
 
     init() {
         this.renderTabs();
